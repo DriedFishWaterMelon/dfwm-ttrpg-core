@@ -1,0 +1,5 @@
+{
+  "for": "minecraft:ghast",
+  "armor_class": 12,
+  "saves": {"str": 2, "dex": 1, "con": 2, "int": 0, "wis": 1, "cha": 2}
+}

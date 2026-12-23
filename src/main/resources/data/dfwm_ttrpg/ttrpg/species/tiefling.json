@@ -1,0 +1,18 @@
+{
+  "name": "Tiefling",
+  "icon": "tiefling",
+  "speed": 30,
+  "hit_points_per_level": 0,
+  "resistances": [],
+  "traits": [
+    "darkvision",
+    "fiendish_legacy"
+  ],
+  "description": "Darkvision, plus a resistance and spells from your legacy.",
+  "details": [
+    {
+      "name": "Fiendish Legacy",
+      "text": "Pick a legacy. It gives you half damage from one element, a cantrip, and a spell at levels 3 and 5."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "class": "cleric",
+  "name": "Life Domain",
+  "icon": "cleric",
+  "description": "The strongest healer.",
+  "features": [
+    {
+      "level": 3,
+      "id": "disciple_of_life",
+      "name": "Disciple of Life",
+      "description": "Healing spells restore 2 + the slot's level more."
+    },
+    {
+      "level": 3,
+      "id": "life_domain_spells",
+      "name": "Life Domain spells",
+      "description": "Healing and protection spells that are always ready.",
+      "effects": [
+        {
+          "type": "spells",
+          "spells": {
+            "3": [
+              "dfwm_ttrpg:aid",
+              "dfwm_ttrpg:bless",
+              "dfwm_ttrpg:cure_wounds",
+              "dfwm_ttrpg:lesser_restoration"
+            ],
+            "5": [
+              "dfwm_ttrpg:mass_healing_word",
+              "dfwm_ttrpg:revivify"
+            ],
+            "7": [
+              "dfwm_ttrpg:aura_of_life",
+              "dfwm_ttrpg:death_ward"
+            ],
+            "9": [
+              "dfwm_ttrpg:greater_restoration",
+              "dfwm_ttrpg:mass_cure_wounds"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "level": 3,
+      "id": "preserve_life",
+      "name": "Preserve Life",
+      "description": "Share a pool of healing among hurt allies."
+    },
+    {
+      "level": 6,
+      "id": "blessed_healer",
+      "name": "Blessed Healer",
+      "description": "Healing someone else with a spell also heals you."
+    },
+    {
+      "level": 17,
+      "id": "supreme_healing",
+      "name": "Supreme Healing",
+      "description": "Your healing spells always roll their highest."
+    }
+  ]
+}

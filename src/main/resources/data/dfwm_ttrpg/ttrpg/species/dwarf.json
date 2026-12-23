@@ -1,0 +1,28 @@
+{
+  "name": "Dwarf",
+  "icon": "dwarf",
+  "speed": 30,
+  "hit_points_per_level": 1,
+  "resistances": [
+    "poison"
+  ],
+  "traits": [
+    "darkvision",
+    "stonecunning"
+  ],
+  "description": "Darkvision, half damage from poison, 1 extra HP per level, and you feel creatures through stone.",
+  "details": [
+    {
+      "name": "Dwarven Resilience",
+      "text": "Take half damage from poison."
+    },
+    {
+      "name": "Dwarven Toughness",
+      "text": "1 extra maximum HP for every level."
+    },
+    {
+      "name": "Stonecunning",
+      "text": "Stand on stone and feel every creature nearby, even through walls."
+    }
+  ]
+}

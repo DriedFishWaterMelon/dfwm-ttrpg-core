@@ -1,0 +1,5 @@
+{
+  "for": "minecraft:creeper",
+  "armor_class": 11,
+  "saves": {"str": 0, "dex": 1, "con": 2, "int": -3, "wis": 0, "cha": -2}
+}

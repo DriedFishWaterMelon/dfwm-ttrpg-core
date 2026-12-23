@@ -1,0 +1,5 @@
+{
+  "for": "minecraft:warden",
+  "armor_class": 18,
+  "saves": {"str": 6, "dex": 1, "con": 6, "int": 0, "wis": 4, "cha": 2}
+}

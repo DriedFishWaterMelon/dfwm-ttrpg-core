@@ -1,0 +1,23 @@
+{
+  "name": "Orc",
+  "icon": "orc",
+  "speed": 30,
+  "hit_points_per_level": 0,
+  "resistances": [],
+  "traits": [
+    "darkvision",
+    "adrenaline_rush",
+    "relentless_endurance"
+  ],
+  "description": "Darkvision, a rush of speed that also protects you, and once per Long Rest you refuse to fall.",
+  "details": [
+    {
+      "name": "Adrenaline Rush",
+      "text": "A burst of speed and a few temporary hit points. The uses return on a Short Rest."
+    },
+    {
+      "name": "Relentless Endurance",
+      "text": "Once per Long Rest, stay up with 1 hit point instead of falling."
+    }
+  ]
+}

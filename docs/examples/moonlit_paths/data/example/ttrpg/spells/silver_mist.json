@@ -1,0 +1,12 @@
+{
+  "name": "Silver Mist",
+  "description": "You and allies nearby gain temporary hit points and move faster for a while.",
+  "level": 2,
+  "shape": "allies",
+  "classes": ["example:stargazer", "druid"],
+  "icon": "fog_cloud",
+  "look": "wind",
+  "area": 6,
+  "temporary_hit_points": "1d8+wis",
+  "potions": [{"potion": "minecraft:speed", "level": 1, "seconds": 20}]
+}

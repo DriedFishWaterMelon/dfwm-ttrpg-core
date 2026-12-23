@@ -1,0 +1,19 @@
+{
+  "replace": false,
+  "values": [
+    "dfwm_ttrpg:acid",
+    "dfwm_ttrpg:bludgeoning",
+    "dfwm_ttrpg:cold",
+    "dfwm_ttrpg:fire",
+    "dfwm_ttrpg:force",
+    "dfwm_ttrpg:lightning",
+    "dfwm_ttrpg:necrotic",
+    "dfwm_ttrpg:piercing",
+    "dfwm_ttrpg:poison",
+    "dfwm_ttrpg:psychic",
+    "dfwm_ttrpg:radiant",
+    "dfwm_ttrpg:slashing",
+    "dfwm_ttrpg:thunder",
+    "dfwm_ttrpg:death_saves"
+  ]
+}

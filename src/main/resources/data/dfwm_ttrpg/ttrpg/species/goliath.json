@@ -1,0 +1,22 @@
+{
+  "name": "Goliath",
+  "icon": "goliath",
+  "speed": 35,
+  "hit_points_per_level": 0,
+  "resistances": [],
+  "traits": [
+    "large_form",
+    "giant_ancestry"
+  ],
+  "description": "A little faster than others, with a gift from your giant ancestor. From level 5 you can grow large.",
+  "details": [
+    {
+      "name": "Giant Ancestry",
+      "text": "Pick a gift: teleport, burning, chilling or toppling hits, softer blows, or thunder that strikes back. It works a few times per Long Rest."
+    },
+    {
+      "name": "Large Form",
+      "text": "From level 5, grow large for 10 minutes once per Long Rest: faster, steadier, and advantage on Strength saves."
+    }
+  ]
+}

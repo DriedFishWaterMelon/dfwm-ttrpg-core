@@ -1,0 +1,66 @@
+{
+  "class": "sorcerer",
+  "name": "Draconic Sorcery",
+  "icon": "sorcerer",
+  "description": "The blood of dragons in your veins.",
+  "features": [
+    {
+      "level": 3,
+      "id": "draconic_resilience",
+      "name": "Draconic Resilience",
+      "description": "1 more hit point per level, and without armor you add Charisma to your AC.",
+      "effects": [
+        {
+          "type": "hit_points",
+          "per_level": 1
+        }
+      ]
+    },
+    {
+      "level": 3,
+      "id": "draconic_spells",
+      "name": "Draconic spells",
+      "description": "Dragon-like spells that are always ready.",
+      "effects": [
+        {
+          "type": "spells",
+          "spells": {
+            "3": [
+              "dfwm_ttrpg:chromatic_orb",
+              "dfwm_ttrpg:command",
+              "dfwm_ttrpg:dragons_breath"
+            ],
+            "5": [
+              "dfwm_ttrpg:fear",
+              "dfwm_ttrpg:fly"
+            ],
+            "7": [
+              "dfwm_ttrpg:charm_monster"
+            ],
+            "9": [
+              "dfwm_ttrpg:summon_dragon"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "level": 6,
+      "id": "elemental_affinity",
+      "name": "Elemental Affinity",
+      "description": "Resist one element, and deal more damage with it."
+    },
+    {
+      "level": 14,
+      "id": "dragon_wings",
+      "name": "Dragon Wings",
+      "description": "Fly for an hour, once per Long Rest or for 3 sorcery points."
+    },
+    {
+      "level": 18,
+      "id": "dragon_companion",
+      "name": "Dragon Companion",
+      "description": "Cast Summon Dragon once per Long Rest for free."
+    }
+  ]
+}

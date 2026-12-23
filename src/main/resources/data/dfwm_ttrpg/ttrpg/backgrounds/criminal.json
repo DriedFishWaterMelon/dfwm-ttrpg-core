@@ -1,0 +1,14 @@
+{
+  "name": "Criminal",
+  "icon": "criminal",
+  "abilities": [
+    "dex",
+    "con",
+    "int"
+  ],
+  "skills": [
+    "sleight_of_hand",
+    "stealth"
+  ],
+  "feat": "alert"
+}

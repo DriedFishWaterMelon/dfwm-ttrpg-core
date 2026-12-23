@@ -1,0 +1,32 @@
+{
+  "class": "bard",
+  "name": "College of Lore",
+  "icon": "bard",
+  "description": "Knows something about everything, and has a sharp word for every enemy.",
+  "features": [
+    {
+      "level": 3,
+      "id": "cutting_words",
+      "name": "Cutting Words",
+      "description": "Spend an inspiration to hurt and weaken a foe."
+    },
+    {
+      "level": 3,
+      "id": "bonus_proficiencies",
+      "name": "Bonus Proficiencies",
+      "description": "Three more skills."
+    },
+    {
+      "level": 6,
+      "id": "magical_discoveries",
+      "name": "Magical Discoveries",
+      "description": "Two spells from the cleric, druid or wizard list."
+    },
+    {
+      "level": 14,
+      "id": "peerless_skill",
+      "name": "Peerless Skill",
+      "description": "When you fail a save, an inspiration is spent to turn it around."
+    }
+  ]
+}

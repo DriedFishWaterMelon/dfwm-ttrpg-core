@@ -1,0 +1,219 @@
+{
+  "sources": [
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/spellbook",
+      "sprite": "dfwm_ttrpg:concentration"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/exhaustion",
+      "sprite": "dfwm_ttrpg:exhaustion"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/rage",
+      "sprite": "dfwm_ttrpg:rage"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/reckless_attack",
+      "sprite": "dfwm_ttrpg:reckless_attack"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/wolf_shape",
+      "sprite": "dfwm_ttrpg:wolf_shape"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/bear_shape",
+      "sprite": "dfwm_ttrpg:bear_shape"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/hawk_shape",
+      "sprite": "dfwm_ttrpg:hawk_shape"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/action_surge",
+      "sprite": "dfwm_ttrpg:action_surge"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/hide",
+      "sprite": "dfwm_ttrpg:hide"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/steady_aim",
+      "sprite": "dfwm_ttrpg:steady_aim"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/patient_defense",
+      "sprite": "dfwm_ttrpg:patient_defense"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/step_of_the_wind",
+      "sprite": "dfwm_ttrpg:step_of_the_wind"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/flurry_of_blows",
+      "sprite": "dfwm_ttrpg:flurry_of_blows"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/superior_defense",
+      "sprite": "dfwm_ttrpg:superior_defense"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/natures_veil",
+      "sprite": "dfwm_ttrpg:natures_veil"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/natures_sanctuary",
+      "sprite": "dfwm_ttrpg:natures_sanctuary"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/sacred_weapon",
+      "sprite": "dfwm_ttrpg:sacred_weapon"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/holy_nimbus",
+      "sprite": "dfwm_ttrpg:holy_nimbus"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/innate_sorcery",
+      "sprite": "dfwm_ttrpg:innate_sorcery"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/bardic_inspiration",
+      "sprite": "dfwm_ttrpg:bardic_inspiration"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/large_form",
+      "sprite": "dfwm_ttrpg:large_form"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/divine_favor",
+      "sprite": "dfwm_ttrpg:divine_favor"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/mage_armor",
+      "sprite": "dfwm_ttrpg:mage_armor"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/shield",
+      "sprite": "dfwm_ttrpg:shield"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/sanctuary",
+      "sprite": "dfwm_ttrpg:sanctuary"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/longstrider",
+      "sprite": "dfwm_ttrpg:longstrider"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/jump",
+      "sprite": "dfwm_ttrpg:jump"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/barkskin",
+      "sprite": "dfwm_ttrpg:barkskin"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/magic_weapon",
+      "sprite": "dfwm_ttrpg:magic_weapon"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/mirror_image",
+      "sprite": "dfwm_ttrpg:mirror_image"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/blink",
+      "sprite": "dfwm_ttrpg:blink"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/fire_shield",
+      "sprite": "dfwm_ttrpg:fire_shield"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/freedom_of_movement",
+      "sprite": "dfwm_ttrpg:freedom_of_movement"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/death_ward",
+      "sprite": "dfwm_ttrpg:death_ward"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/aid",
+      "sprite": "dfwm_ttrpg:aid"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/heroes_feast",
+      "sprite": "dfwm_ttrpg:heroes_feast"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/mind_blank",
+      "sprite": "dfwm_ttrpg:mind_blank"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/foresight",
+      "sprite": "dfwm_ttrpg:foresight"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/warding_bond",
+      "sprite": "dfwm_ttrpg:warding_bond"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/water_walk",
+      "sprite": "dfwm_ttrpg:water_walk"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/shillelagh",
+      "sprite": "dfwm_ttrpg:shillelagh"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/etherealness",
+      "sprite": "dfwm_ttrpg:etherealness"
+    },
+    {
+      "type": "single",
+      "resource": "dfwm_ttrpg:gui/icon/wind_walk",
+      "sprite": "dfwm_ttrpg:wind_walk"
+    }
+  ]
+}

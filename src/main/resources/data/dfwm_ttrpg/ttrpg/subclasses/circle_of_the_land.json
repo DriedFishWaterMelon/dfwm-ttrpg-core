@@ -1,0 +1,38 @@
+{
+  "class": "druid",
+  "name": "Circle of the Land",
+  "icon": "druid",
+  "description": "Draws spells and strength from one kind of land.",
+  "features": [
+    {
+      "level": 3,
+      "id": "circle_spells",
+      "name": "Circle spells",
+      "description": "Your land's spells are always ready."
+    },
+    {
+      "level": 3,
+      "id": "lands_aid",
+      "name": "Land's Aid",
+      "description": "Spend a Wild Shape to hurt enemies and heal allies in one place."
+    },
+    {
+      "level": 6,
+      "id": "natural_recovery",
+      "name": "Natural Recovery",
+      "description": "Regain some spell slots once per Long Rest."
+    },
+    {
+      "level": 10,
+      "id": "natures_ward",
+      "name": "Nature's Ward",
+      "description": "Poison can't hold you, and you take half damage from your land's element."
+    },
+    {
+      "level": 14,
+      "id": "natures_sanctuary",
+      "name": "Nature's Sanctuary",
+      "description": "Spirit trees raise the AC of you and allies nearby."
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "for": "minecraft:wither",
+  "armor_class": 18,
+  "saves": {"str": 5, "dex": 2, "con": 6, "int": 3, "wis": 4, "cha": 4}
+}

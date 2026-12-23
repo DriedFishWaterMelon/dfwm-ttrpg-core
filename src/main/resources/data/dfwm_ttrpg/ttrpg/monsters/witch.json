@@ -1,0 +1,5 @@
+{
+  "for": "minecraft:witch",
+  "armor_class": 12,
+  "saves": {"str": -1, "dex": 1, "con": 1, "int": 3, "wis": 3, "cha": 1}
+}

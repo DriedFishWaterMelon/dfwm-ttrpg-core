@@ -1,0 +1,30 @@
+# Build & Gradle
+.gradle/
+build/
+run/
+out/
+bin/
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# OS & Temp
+.DS_Store
+Thumbs.db
+
+# Stray file with a Windows device name; git cannot store it
+src/main/resources/assets/dfwm_ttrpg/textures/gui/icon/con.png
+
+# Written by the unit tests
+/logs/

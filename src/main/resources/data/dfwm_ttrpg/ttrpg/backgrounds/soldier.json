@@ -1,0 +1,14 @@
+{
+  "name": "Soldier",
+  "icon": "soldier",
+  "abilities": [
+    "str",
+    "dex",
+    "con"
+  ],
+  "skills": [
+    "athletics",
+    "intimidation"
+  ],
+  "feat": "savage_attacker"
+}

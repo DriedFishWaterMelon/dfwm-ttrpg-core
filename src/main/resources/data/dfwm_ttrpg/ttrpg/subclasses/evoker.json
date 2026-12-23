@@ -1,0 +1,32 @@
+{
+  "class": "wizard",
+  "name": "Evoker",
+  "icon": "wizard",
+  "description": "Shapes raw energy, and spares friends from it.",
+  "features": [
+    {
+      "level": 3,
+      "id": "potent_cantrip",
+      "name": "Potent Cantrip",
+      "description": "When a foe resists your cantrip, it takes half of the damage more than it would from others."
+    },
+    {
+      "level": 6,
+      "id": "sculpt_spells",
+      "name": "Sculpt Spells",
+      "description": "Your area spells don't hurt other players or pets."
+    },
+    {
+      "level": 10,
+      "id": "empowered_evocation",
+      "name": "Empowered Evocation",
+      "description": "Your damage spells add your Intelligence."
+    },
+    {
+      "level": 14,
+      "id": "overchannel",
+      "name": "Overchannel",
+      "description": "Once per Long Rest, a spell deals its highest damage."
+    }
+  ]
+}

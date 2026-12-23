@@ -1,0 +1,18 @@
+{
+  "name": "Halfling",
+  "icon": "halfling",
+  "speed": 30,
+  "hit_points_per_level": 0,
+  "resistances": [],
+  "traits": [
+    "luck",
+    "brave"
+  ],
+  "description": "Lucky: whenever you roll a natural 1 on a d20, you reroll it. Hard to frighten.",
+  "details": [
+    {
+      "name": "Luck",
+      "text": "Whenever you roll a natural 1 on a d20, you roll it again. Fear leaves you twice as fast."
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "class": "fighter",
+  "name": "Moonlit Guard",
+  "description": "Keeps watch at night. Strikes with cold light and shrugs off cold.",
+  "icon": "moonbeam",
+  "features": [
+    {
+      "level": 3,
+      "id": "moonlit_blade",
+      "name": "Moonlit Blade",
+      "description": "Once every 2 seconds a full weapon hit deals 1d6 more radiant damage. You take half damage from cold.",
+      "icon": "sacred_weapon",
+      "effects": [
+        {"type": "extra_damage", "damage": "1d6", "element": "radiant"},
+        {"type": "resistance", "damage": "cold"}
+      ]
+    },
+    {
+      "level": 3,
+      "id": "moon_step",
+      "name": "Moon Step",
+      "description": "Step up to 6 blocks to a spot you can see. It returns on a Short Rest.",
+      "icon": "misty_step",
+      "effects": [
+        {"type": "power", "uses": "proficiency", "returns": "short_rest", "cast": {"shape": "teleport", "range": 6, "look": "holy"}}
+      ]
+    },
+    {
+      "level": 7,
+      "id": "night_watch",
+      "name": "Night Watch",
+      "description": "You move faster, and killing an enemy gives you 1d6 temporary hit points.",
+      "icon": "longstrider",
+      "effects": [
+        {"type": "speed", "feet": 10},
+        {"type": "on_kill", "temporary_hit_points": "1d6"}
+      ]
+    },
+    {"level": 10, "id": "uncanny_dodge"}
+  ]
+}

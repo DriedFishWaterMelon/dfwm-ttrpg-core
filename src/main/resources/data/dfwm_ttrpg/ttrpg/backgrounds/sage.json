@@ -1,0 +1,14 @@
+{
+  "name": "Sage",
+  "icon": "sage",
+  "abilities": [
+    "con",
+    "int",
+    "wis"
+  ],
+  "skills": [
+    "arcana",
+    "history"
+  ],
+  "feat": "magic_initiate_wizard"
+}

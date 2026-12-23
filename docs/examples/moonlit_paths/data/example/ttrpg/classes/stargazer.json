@@ -1,0 +1,63 @@
+{
+  "name": "Stargazer",
+  "description": "Reads the night sky and borrows its light.",
+  "difficulty": "Medium",
+  "icon": "true_seeing",
+  "hit_die": 6,
+  "main_ability": "int",
+  "magic_ability": "int",
+  "suggested_scores": [8, 14, 13, 15, 12, 10],
+  "saves": ["int", "wis"],
+  "skill_count": 2,
+  "skills": ["arcana", "history", "insight", "nature", "perception"],
+  "armor": "light",
+  "spell_slots": "full",
+  "spell_lists": ["wizard"],
+  "cantrips": {"1": 3, "4": 4, "10": 5},
+  "features": [
+    {
+      "level": 1,
+      "id": "starlight",
+      "name": "Starlight",
+      "description": "You see in the dark, and Moon Dart is always ready, once per Long Rest for free.",
+      "icon": "starry_wisp",
+      "effects": [
+        {"type": "potion", "potion": "minecraft:night_vision", "when": "in_darkness"},
+        {"type": "spells", "spells": {"1": ["example:moon_dart"]}, "free": true}
+      ]
+    },
+    {
+      "level": 2,
+      "id": "falling_star",
+      "name": "Falling Star",
+      "description": "Call down a star where you look. It returns on a Short Rest.",
+      "icon": "meteor_swarm",
+      "effects": [
+        {
+          "type": "power",
+          "uses": "1",
+          "returns": "short_rest",
+          "cast": {"shape": "burst", "range": 24, "area": 3, "dice": "4d8", "damage": "radiant", "save": "dex", "half_on_save": true, "look": "holy"}
+        }
+      ]
+    },
+    {
+      "level": 6,
+      "id": "night_sky",
+      "name": "Night Sky",
+      "description": "The stars answer: choose how.",
+      "icon": "darkness",
+      "effects": [
+        {
+          "type": "choice",
+          "title": "your sky",
+          "options": [
+            {"id": "clear", "name": "Clear sky", "description": "Your damaging spells deal Intelligence more damage.", "icon": "light", "effects": [{"type": "spell_damage", "bonus": "int"}]},
+            {"id": "cloudy", "name": "Cloudy sky", "description": "+2 Armor Class without armor.", "icon": "fog_cloud", "effects": [{"type": "armor_class", "bonus": "2", "when": "no_armor"}]}
+          ]
+        }
+      ]
+    },
+    {"level": 7, "id": "evasion"}
+  ]
+}

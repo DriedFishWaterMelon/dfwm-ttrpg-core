@@ -1,0 +1,226 @@
+{
+  "cast_fire": {
+    "sounds": [
+      "dfwm_ttrpg:cast_fire"
+    ]
+  },
+  "cast_frost": {
+    "sounds": [
+      "dfwm_ttrpg:cast_frost"
+    ]
+  },
+  "cast_lightning": {
+    "sounds": [
+      "dfwm_ttrpg:cast_lightning"
+    ]
+  },
+  "cast_acid": {
+    "sounds": [
+      "dfwm_ttrpg:cast_acid"
+    ]
+  },
+  "cast_poison": {
+    "sounds": [
+      "dfwm_ttrpg:cast_poison"
+    ]
+  },
+  "cast_holy": {
+    "sounds": [
+      "dfwm_ttrpg:cast_holy"
+    ]
+  },
+  "cast_necrotic": {
+    "sounds": [
+      "dfwm_ttrpg:cast_necrotic"
+    ]
+  },
+  "cast_force": {
+    "sounds": [
+      "dfwm_ttrpg:cast_force"
+    ]
+  },
+  "cast_psychic": {
+    "sounds": [
+      "dfwm_ttrpg:cast_psychic"
+    ]
+  },
+  "cast_nature": {
+    "sounds": [
+      "dfwm_ttrpg:cast_nature"
+    ]
+  },
+  "cast_thunder": {
+    "sounds": [
+      "dfwm_ttrpg:cast_thunder"
+    ]
+  },
+  "cast_stone": {
+    "sounds": [
+      "dfwm_ttrpg:cast_stone"
+    ]
+  },
+  "cast_shadow": {
+    "sounds": [
+      "dfwm_ttrpg:cast_shadow"
+    ]
+  },
+  "cast_heal": {
+    "sounds": [
+      "dfwm_ttrpg:cast_heal"
+    ]
+  },
+  "cast_wind": {
+    "sounds": [
+      "dfwm_ttrpg:cast_wind"
+    ]
+  },
+  "hit_fire": {
+    "sounds": [
+      "dfwm_ttrpg:hit_fire"
+    ]
+  },
+  "hit_frost": {
+    "sounds": [
+      "dfwm_ttrpg:hit_frost"
+    ]
+  },
+  "hit_lightning": {
+    "sounds": [
+      "dfwm_ttrpg:hit_lightning"
+    ]
+  },
+  "hit_acid": {
+    "sounds": [
+      "dfwm_ttrpg:hit_acid"
+    ]
+  },
+  "hit_poison": {
+    "sounds": [
+      "dfwm_ttrpg:hit_poison"
+    ]
+  },
+  "hit_holy": {
+    "sounds": [
+      "dfwm_ttrpg:hit_holy"
+    ]
+  },
+  "hit_necrotic": {
+    "sounds": [
+      "dfwm_ttrpg:hit_necrotic"
+    ]
+  },
+  "hit_force": {
+    "sounds": [
+      "dfwm_ttrpg:hit_force"
+    ]
+  },
+  "hit_psychic": {
+    "sounds": [
+      "dfwm_ttrpg:hit_psychic"
+    ]
+  },
+  "hit_nature": {
+    "sounds": [
+      "dfwm_ttrpg:hit_nature"
+    ]
+  },
+  "hit_thunder": {
+    "sounds": [
+      "dfwm_ttrpg:hit_thunder"
+    ]
+  },
+  "hit_stone": {
+    "sounds": [
+      "dfwm_ttrpg:hit_stone"
+    ]
+  },
+  "hit_shadow": {
+    "sounds": [
+      "dfwm_ttrpg:hit_shadow"
+    ]
+  },
+  "hit_heal": {
+    "sounds": [
+      "dfwm_ttrpg:hit_heal"
+    ]
+  },
+  "hit_wind": {
+    "sounds": [
+      "dfwm_ttrpg:hit_wind"
+    ]
+  },
+  "shield": {
+    "sounds": [
+      "dfwm_ttrpg:shield"
+    ]
+  },
+  "smite": {
+    "sounds": [
+      "dfwm_ttrpg:smite"
+    ]
+  },
+  "teleport": {
+    "sounds": [
+      "dfwm_ttrpg:teleport"
+    ]
+  },
+  "summon": {
+    "sounds": [
+      "dfwm_ttrpg:summon"
+    ]
+  },
+  "rage": {
+    "sounds": [
+      "dfwm_ttrpg:rage"
+    ]
+  },
+  "roar": {
+    "sounds": [
+      "dfwm_ttrpg:roar"
+    ]
+  },
+  "inspire": {
+    "sounds": [
+      "dfwm_ttrpg:inspire"
+    ]
+  },
+  "surge": {
+    "sounds": [
+      "dfwm_ttrpg:surge"
+    ]
+  },
+  "sneak": {
+    "sounds": [
+      "dfwm_ttrpg:sneak"
+    ]
+  },
+  "critical": {
+    "sounds": [
+      "dfwm_ttrpg:critical"
+    ]
+  },
+  "rest": {
+    "sounds": [
+      "dfwm_ttrpg:rest"
+    ]
+  },
+  "level_up": {
+    "sounds": [
+      "dfwm_ttrpg:level_up"
+    ]
+  },
+  "page": {
+    "sounds": [
+      "dfwm_ttrpg:page"
+    ]
+  },
+  "concentration_lost": {
+    "sounds": [
+      {
+        "name": "dfwm_ttrpg:surge",
+        "pitch": 0.6,
+        "volume": 0.8
+      }
+    ]
+  }
+}

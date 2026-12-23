@@ -1,0 +1,5 @@
+{
+  "for": "minecraft:blaze",
+  "armor_class": 14,
+  "saves": {"str": 1, "dex": 2, "con": 2, "int": 0, "wis": 1, "cha": 0}
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Night Walker",
+  "description": "You are trained in Stealth, move 5 feet faster, and once per Long Rest you gather temporary hit points from the dark.",
+  "icon": "darkvision",
+  "effects": [
+    {"type": "skills", "skills": "stealth"},
+    {"type": "speed", "feet": 5},
+    {"type": "power", "id": "gather_dark", "name": "Gather the Dark", "description": "Gain 1d8 + your level temporary hit points.", "uses": "1", "returns": "long_rest", "temporary_hit_points": "1d8+level"}
+  ]
+}

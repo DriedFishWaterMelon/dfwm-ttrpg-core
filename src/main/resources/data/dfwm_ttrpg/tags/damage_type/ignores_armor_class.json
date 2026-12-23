@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:bypasses_armor",
+    "#minecraft:is_explosion",
+    "minecraft:sonic_boom",
+    "minecraft:thorns",
+    "minecraft:dragon_breath"
+  ]
+}

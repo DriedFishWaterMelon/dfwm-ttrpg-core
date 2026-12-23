@@ -1,0 +1,5 @@
+{
+  "for": ["minecraft:zombie", "minecraft:husk"],
+  "saves": {"wis": 6},
+  "weaknesses": ["radiant"]
+}

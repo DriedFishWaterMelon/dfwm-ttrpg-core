@@ -1,0 +1,62 @@
+{
+  "class": "warlock",
+  "name": "Fiend Patron",
+  "icon": "warlock",
+  "description": "A bargain with something from below.",
+  "features": [
+    {
+      "level": 3,
+      "id": "dark_ones_blessing",
+      "name": "Dark One's Blessing",
+      "description": "An enemy killed by you or close to you gives you temporary hit points."
+    },
+    {
+      "level": 3,
+      "id": "fiend_spells",
+      "name": "Fiend spells",
+      "description": "Fire and command spells that are always ready.",
+      "effects": [
+        {
+          "type": "spells",
+          "spells": {
+            "3": [
+              "dfwm_ttrpg:burning_hands",
+              "dfwm_ttrpg:command",
+              "dfwm_ttrpg:scorching_ray",
+              "dfwm_ttrpg:suggestion"
+            ],
+            "5": [
+              "dfwm_ttrpg:fireball",
+              "dfwm_ttrpg:stinking_cloud"
+            ],
+            "7": [
+              "dfwm_ttrpg:fire_shield",
+              "dfwm_ttrpg:wall_of_fire"
+            ],
+            "9": [
+              "dfwm_ttrpg:insect_plague"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "level": 6,
+      "id": "dark_ones_luck",
+      "name": "Dark One's Luck",
+      "description": "Add 1d10 to a failed save, a few times per Long Rest."
+    },
+    {
+      "level": 10,
+      "id": "fiendish_resilience",
+      "name": "Fiendish Resilience",
+      "description": "Half damage from one element you choose."
+    },
+    {
+      "level": 14,
+      "id": "hurl_through_hell",
+      "name": "Hurl Through Hell",
+      "description": "Send a foe through a nightmare. Once per Long Rest, or for a spell slot."
+    }
+  ]
+}

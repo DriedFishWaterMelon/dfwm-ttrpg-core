@@ -1,0 +1,63 @@
+{
+  "class": "paladin",
+  "name": "Oath of Devotion",
+  "icon": "paladin",
+  "description": "The classic holy knight.",
+  "features": [
+    {
+      "level": 3,
+      "id": "sacred_weapon",
+      "name": "Sacred Weapon",
+      "description": "Your weapon adds Charisma as radiant damage."
+    },
+    {
+      "level": 3,
+      "id": "oath_spells",
+      "name": "Oath spells",
+      "description": "Protection spells that are always ready.",
+      "effects": [
+        {
+          "type": "spells",
+          "spells": {
+            "3": [
+              "dfwm_ttrpg:protection_from_evil",
+              "dfwm_ttrpg:shield_of_faith"
+            ],
+            "5": [
+              "dfwm_ttrpg:aid"
+            ],
+            "9": [
+              "dfwm_ttrpg:beacon_of_hope",
+              "dfwm_ttrpg:dispel_magic"
+            ],
+            "13": [
+              "dfwm_ttrpg:freedom_of_movement",
+              "dfwm_ttrpg:guardian_of_faith"
+            ],
+            "17": [
+              "dfwm_ttrpg:flame_strike"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "level": 7,
+      "id": "aura_of_devotion",
+      "name": "Aura of Devotion",
+      "description": "Weakness and nausea don't stay on you and allies nearby."
+    },
+    {
+      "level": 15,
+      "id": "smite_of_protection",
+      "name": "Smite of Protection",
+      "description": "Divine Smite also raises the AC of you and allies nearby by 2 for 6 seconds."
+    },
+    {
+      "level": 20,
+      "id": "holy_nimbus",
+      "name": "Holy Nimbus",
+      "description": "Enemies near you burn in holy light. Once per Long Rest, or for a level 5 slot."
+    }
+  ]
+}

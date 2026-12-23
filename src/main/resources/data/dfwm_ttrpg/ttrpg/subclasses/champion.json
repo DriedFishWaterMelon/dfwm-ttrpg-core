@@ -1,0 +1,57 @@
+{
+  "class": "fighter",
+  "name": "Champion",
+  "icon": "fighter",
+  "description": "Trains the body to perfection: more critical hits and more staying power.",
+  "features": [
+    {
+      "level": 3,
+      "id": "improved_critical",
+      "name": "Improved Critical",
+      "description": "Critical hits on a roll of 19 or 20.",
+      "effects": [
+        {
+          "type": "critical_range",
+          "from": 19
+        }
+      ]
+    },
+    {
+      "level": 3,
+      "id": "remarkable_athlete",
+      "name": "Remarkable Athlete",
+      "description": "After a critical hit you run faster for a moment."
+    },
+    {
+      "level": 7,
+      "id": "additional_fighting_style",
+      "name": "Additional Fighting Style",
+      "description": "A second fighting style.",
+      "icon": "fighting_style"
+    },
+    {
+      "level": 10,
+      "id": "heroic_warrior",
+      "name": "Heroic Warrior",
+      "description": "In combat you regain Heroic Inspiration every 30 seconds."
+    },
+    {
+      "level": 15,
+      "id": "superior_critical",
+      "name": "Superior Critical",
+      "description": "Critical hits on 18 to 20.",
+      "effects": [
+        {
+          "type": "critical_range",
+          "from": 18
+        }
+      ]
+    },
+    {
+      "level": 18,
+      "id": "survivor",
+      "name": "Survivor",
+      "description": "Below half health you keep healing. Death saves have advantage, and an 18 is as good as a 20."
+    }
+  ]
+}

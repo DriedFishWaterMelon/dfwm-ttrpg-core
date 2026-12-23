@@ -1,0 +1,5 @@
+{
+  "for": "minecraft:vindicator",
+  "armor_class": 14,
+  "saves": {"str": 3, "dex": 1, "con": 2, "int": 0, "wis": 1, "cha": 0}
+}

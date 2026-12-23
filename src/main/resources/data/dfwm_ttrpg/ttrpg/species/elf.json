@@ -1,0 +1,29 @@
+{
+  "name": "Elf",
+  "icon": "elf",
+  "speed": 30,
+  "hit_points_per_level": 0,
+  "resistances": [],
+  "traits": [
+    "darkvision",
+    "trance",
+    "fey_ancestry",
+    "elven_lineage",
+    "keen_senses"
+  ],
+  "description": "Darkvision, a lineage of your choice, a keen sense, hard to charm, and half an ordinary sleep is a Long Rest.",
+  "details": [
+    {
+      "name": "Elven Lineage",
+      "text": "Be a High Elf, a Wood Elf or a Drow. Each has its own gift."
+    },
+    {
+      "name": "Keen Senses",
+      "text": "Learn Insight, Perception or Survival."
+    },
+    {
+      "name": "Trance",
+      "text": "A Long Rest in a bed takes you half the time."
+    }
+  ]
+}

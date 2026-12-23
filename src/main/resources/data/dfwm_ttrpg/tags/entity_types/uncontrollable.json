@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "#forge:bosses",
+    "minecraft:warden",
+    "minecraft:elder_guardian"
+  ]
+}

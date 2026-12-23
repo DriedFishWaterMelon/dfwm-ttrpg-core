@@ -1,0 +1,7 @@
+{
+  "name": "Lamplighter",
+  "icon": "light",
+  "abilities": ["dex", "con", "wis"],
+  "skills": ["perception", "acrobatics"],
+  "feat": "example:night_walker"
+}

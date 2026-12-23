@@ -1,0 +1,32 @@
+{
+  "class": "monk",
+  "name": "Warrior of the Open Hand",
+  "icon": "monk",
+  "description": "A master of unarmed fighting.",
+  "features": [
+    {
+      "level": 3,
+      "id": "open_hand_technique",
+      "name": "Open Hand Technique",
+      "description": "Flurry hits knock enemies down."
+    },
+    {
+      "level": 6,
+      "id": "wholeness_of_body",
+      "name": "Wholeness of Body",
+      "description": "Heal yourself a few times per Long Rest."
+    },
+    {
+      "level": 11,
+      "id": "fleet_step",
+      "name": "Fleet Step",
+      "description": "Every other use of focus also gives you a short Step of the Wind."
+    },
+    {
+      "level": 17,
+      "id": "quivering_palm",
+      "name": "Quivering Palm",
+      "description": "Spend 4 focus for a deadly strike."
+    }
+  ]
+}

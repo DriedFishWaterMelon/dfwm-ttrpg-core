@@ -1,0 +1,27 @@
+{
+  "name": "Human",
+  "icon": "human",
+  "speed": 30,
+  "hit_points_per_level": 0,
+  "resistances": [],
+  "traits": [
+    "resourceful",
+    "extra_skill",
+    "extra_feat"
+  ],
+  "description": "One extra skill and one extra feat. Each long rest you can reroll a failed save.",
+  "details": [
+    {
+      "name": "Skillful",
+      "text": "Learn one extra skill of your choice."
+    },
+    {
+      "name": "Versatile",
+      "text": "Start with a second origin feat of your choice."
+    },
+    {
+      "name": "Resourceful",
+      "text": "After each Long Rest you have Heroic Inspiration, which rerolls your next failed save."
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "class": "barbarian",
+  "name": "Path of the Berserker",
+  "icon": "barbarian",
+  "description": "Rage without limits: more damage, no fear, and blows that come right back.",
+  "features": [
+    {
+      "level": 3,
+      "id": "frenzy",
+      "name": "Frenzy",
+      "description": "While raging and reckless, your hits deal extra d6s once every 2 seconds."
+    },
+    {
+      "level": 6,
+      "id": "mindless_rage",
+      "name": "Mindless Rage",
+      "description": "While you rage, nothing can frighten, charm or confuse you."
+    },
+    {
+      "level": 10,
+      "id": "retaliation",
+      "name": "Retaliation",
+      "description": "Whoever hits you up close takes a blow back, once every 2 seconds."
+    },
+    {
+      "level": 14,
+      "id": "intimidating_presence",
+      "name": "Intimidating Presence",
+      "description": "Make enemies nearby run in fear. Once per Long Rest, or for a rage."
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "for": "minecraft:skeleton",
+  "armor_class": 14,
+  "saves": {"str": 0, "dex": 2, "con": 2, "int": -2, "wis": -1, "cha": -3}
+}

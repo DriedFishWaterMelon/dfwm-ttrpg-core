@@ -1,0 +1,16 @@
+{
+  "name": "Moon Dart",
+  "description": "A sliver of moonlight for 3d6 radiant damage. The target glows for a moment.",
+  "level": 1,
+  "shape": "bolt",
+  "classes": ["wizard", "sorcerer", "example:stargazer"],
+  "icon": "starry_wisp",
+  "look": "holy",
+  "range": 24,
+  "dice": "3d6",
+  "damage": "radiant",
+  "upcast_dice": 1,
+  "save": "dex",
+  "half_on_save": true,
+  "condition": {"type": "revealed", "seconds": 6}
+}

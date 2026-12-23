@@ -1,0 +1,30 @@
+{
+  "name": "Dragonborn",
+  "icon": "dragonborn",
+  "speed": 30,
+  "hit_points_per_level": 0,
+  "resistances": [],
+  "traits": [
+    "darkvision",
+    "dragon_ancestry"
+  ],
+  "description": "Darkvision, plus a breath weapon, resistance and wings from your dragon ancestor.",
+  "details": [
+    {
+      "name": "Draconic Ancestry",
+      "text": "Pick your dragon. It sets the element of the two traits below."
+    },
+    {
+      "name": "Breath Weapon",
+      "text": "Breathe a cone for 1d10 damage. 2d10 from level 5, 3d10 from 11, 4d10 from 17. Enemies who dodge take half."
+    },
+    {
+      "name": "Draconic Flight",
+      "text": "From level 5, fly for 10 minutes once per Long Rest."
+    },
+    {
+      "name": "Damage Resistance",
+      "text": "Take half damage from your element."
+    }
+  ]
+}

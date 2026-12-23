@@ -1,0 +1,5 @@
+{
+  "for": "minecraft:phantom",
+  "armor_class": 13,
+  "saves": {"str": 0, "dex": 3, "con": 0, "int": -2, "wis": 1, "cha": -2}
+}

@@ -1,0 +1,14 @@
+{
+  "name": "Acolyte",
+  "icon": "acolyte",
+  "abilities": [
+    "int",
+    "wis",
+    "cha"
+  ],
+  "skills": [
+    "insight",
+    "religion"
+  ],
+  "feat": "magic_initiate_cleric"
+}

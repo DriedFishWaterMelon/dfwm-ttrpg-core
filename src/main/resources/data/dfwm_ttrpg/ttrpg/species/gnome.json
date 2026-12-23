@@ -1,0 +1,23 @@
+{
+  "name": "Gnome",
+  "icon": "gnome",
+  "speed": 30,
+  "hit_points_per_level": 0,
+  "resistances": [],
+  "traits": [
+    "darkvision",
+    "gnomish_cunning",
+    "gnomish_lineage"
+  ],
+  "description": "Darkvision, a lineage of your choice, and advantage on Intelligence, Wisdom and Charisma saves.",
+  "details": [
+    {
+      "name": "Gnomish Cunning",
+      "text": "Advantage on Intelligence, Wisdom and Charisma saves."
+    },
+    {
+      "name": "Gnomish Lineage",
+      "text": "Pick a lineage. Forest gnomes know Minor Illusion and speak with animals. Rock gnomes know Mending and Prestidigitation."
+    }
+  ]
+}

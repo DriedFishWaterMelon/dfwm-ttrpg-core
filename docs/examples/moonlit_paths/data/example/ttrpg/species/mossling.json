@@ -1,0 +1,18 @@
+{
+  "name": "Mossling",
+  "description": "Small, green and hard to poison. Heals slowly near water.",
+  "icon": "barkskin",
+  "speed": 25,
+  "resistances": ["poison"],
+  "traits": ["darkvision", "extra_skill"],
+  "features": [
+    {
+      "level": 1,
+      "id": "drink_deep",
+      "name": "Drink Deep",
+      "description": "In water or rain you heal 1 hit point every 3 seconds.",
+      "icon": "water_breathing",
+      "effects": [{"type": "regain", "heal": "1", "every_seconds": 3, "when": "in_water"}]
+    }
+  ]
+}

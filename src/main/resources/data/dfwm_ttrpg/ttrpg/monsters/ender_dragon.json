@@ -1,0 +1,5 @@
+{
+  "for": "minecraft:ender_dragon",
+  "armor_class": 19,
+  "saves": {"str": 7, "dex": 2, "con": 7, "int": 3, "wis": 3, "cha": 5}
+}

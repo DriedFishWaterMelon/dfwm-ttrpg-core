@@ -1,0 +1,5 @@
+{
+  "for": "minecraft:ravager",
+  "armor_class": 16,
+  "saves": {"str": 5, "dex": 0, "con": 5, "int": -3, "wis": 1, "cha": -2}
+}

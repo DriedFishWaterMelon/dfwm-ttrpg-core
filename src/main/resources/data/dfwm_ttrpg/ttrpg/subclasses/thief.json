@@ -1,0 +1,26 @@
+{
+  "class": "rogue",
+  "name": "Thief",
+  "icon": "rogue",
+  "description": "Quick hands and quicker feet.",
+  "features": [
+    {
+      "level": 3,
+      "id": "second_story_work",
+      "name": "Second-Story Work",
+      "description": "Climb walls and move 10% faster."
+    },
+    {
+      "level": 9,
+      "id": "supreme_sneak",
+      "name": "Supreme Sneak",
+      "description": "Hide lasts twice as long."
+    },
+    {
+      "level": 17,
+      "id": "thiefs_reflexes",
+      "name": "Thief's Reflexes",
+      "description": "A Sneak Attack on an unhurt creature rolls its dice twice."
+    }
+  ]
+}

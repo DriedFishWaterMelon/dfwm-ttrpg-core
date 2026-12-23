@@ -1,0 +1,5 @@
+{
+  "for": "minecraft:wither_skeleton",
+  "armor_class": 15,
+  "saves": {"str": 3, "dex": 2, "con": 3, "int": -1, "wis": 1, "cha": 0}
+}

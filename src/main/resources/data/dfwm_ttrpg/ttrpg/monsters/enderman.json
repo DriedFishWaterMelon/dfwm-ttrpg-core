@@ -1,0 +1,5 @@
+{
+  "for": "minecraft:enderman",
+  "armor_class": 15,
+  "saves": {"str": 3, "dex": 4, "con": 2, "int": 1, "wis": 2, "cha": 1}
+}

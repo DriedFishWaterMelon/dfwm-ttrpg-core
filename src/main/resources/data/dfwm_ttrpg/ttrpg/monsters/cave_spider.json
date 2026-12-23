@@ -1,0 +1,5 @@
+{
+  "for": "minecraft:cave_spider",
+  "armor_class": 13,
+  "saves": {"str": 1, "dex": 3, "con": 1, "int": -4, "wis": 0, "cha": -3}
+}

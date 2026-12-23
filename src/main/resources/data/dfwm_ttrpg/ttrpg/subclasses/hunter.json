@@ -1,0 +1,39 @@
+{
+  "class": "ranger",
+  "name": "Hunter",
+  "icon": "ranger",
+  "description": "Brings down any prey, alone or in packs.",
+  "features": [
+    {
+      "level": 3,
+      "id": "hunters_lore",
+      "name": "Hunter's Lore",
+      "description": "Your marked target glows through walls."
+    },
+    {
+      "level": 3,
+      "id": "hunters_prey",
+      "name": "Hunter's Prey",
+      "description": "More damage to wounded prey, or to a second enemy."
+    },
+    {
+      "level": 7,
+      "id": "defensive_tactics",
+      "name": "Defensive Tactics",
+      "description": "A way to take less damage in a crowd."
+    },
+    {
+      "level": 11,
+      "id": "superior_hunters_prey",
+      "name": "Superior Hunter's Prey",
+      "description": "Hunter's Mark damage also hits a second enemy nearby."
+    },
+    {
+      "level": 15,
+      "id": "superior_hunters_defense",
+      "name": "Superior Defense",
+      "description": "Halve one hit every 6 seconds.",
+      "icon": "superior_defense"
+    }
+  ]
+}
