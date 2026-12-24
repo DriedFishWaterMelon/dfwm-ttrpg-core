@@ -2,12 +2,15 @@ package com.dfwm.ttrpg.systems;
 
 import com.dfwm.ttrpg.data.Invocation;
 import com.dfwm.ttrpg.rules.Condition;
+import com.dfwm.ttrpg.item.ModItems;
+import com.dfwm.ttrpg.network.ModNetwork;
 import com.dfwm.ttrpg.sheet.CharacterSheet;
 import com.dfwm.ttrpg.sheet.PlayerSheetCapability;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -35,6 +38,11 @@ public final class Buffs {
     /** Brings everything in line with the sheet. Runs every second and right after something changed. */
     public static void apply(ServerPlayer player, CharacterSheet sheet) {
         long now = player.level().getGameTime();
+        boolean goggles = player.getItemBySlot(EquipmentSlot.HEAD).is(ModItems.GOGGLES_OF_NIGHT.get());
+        if (sheet.build().goggles != goggles) {
+            sheet.build().goggles = goggles;
+            ModNetwork.syncToPlayer(player, sheet);
+        }
         Set<String> active = sheet.activeBuffs(now);
         Map<MobEffect, Integer> wanted = new HashMap<>();
         for (String id : active) {
@@ -49,7 +57,7 @@ public final class Buffs {
             }
         }
         if (isUnseen(sheet, now)) wanted.put(MobEffects.INVISIBILITY, 0);
-        if (sheet.build().seesInDark() && sheet.isOn("darkvision") && player.level().getMaxLocalRawBrightness(player.blockPosition()) <= 7) wanted.put(MobEffects.NIGHT_VISION, 0);
+        if (sheet.build().seesInDark() && sheet.isOn("darkvision")) wanted.put(MobEffects.NIGHT_VISION, 0);
         if (sheet.build().has(Invocation.GIFT_OF_THE_DEPTHS)) wanted.put(MobEffects.WATER_BREATHING, 0);
 
         Set<MobEffect> given = GIVEN.computeIfAbsent(player.getUUID(), k -> new HashSet<>());
@@ -132,7 +140,7 @@ public final class Buffs {
         }
         PlayerSheetCapability.get(caster).filter(s -> s.getConcentratingSpellId().equals("dfwm_ttrpg:" + spell)).ifPresent(s -> {
             Concentration.lose(caster, s);
-            com.dfwm.ttrpg.network.ModNetwork.syncToPlayer(caster, s);
+            ModNetwork.syncToPlayer(caster, s);
         });
     }
 

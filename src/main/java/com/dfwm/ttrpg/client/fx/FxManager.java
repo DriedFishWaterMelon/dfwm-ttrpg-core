@@ -1,22 +1,27 @@
 package com.dfwm.ttrpg.client.fx;
 
 import com.dfwm.ttrpg.TtrpgMod;
+import com.dfwm.ttrpg.config.Mine;
 import com.dfwm.ttrpg.fx.Fx;
+import com.dfwm.ttrpg.fx.Hold;
 import com.dfwm.ttrpg.fx.Look;
+import com.dfwm.ttrpg.fx.ModSounds;
 import com.dfwm.ttrpg.network.FxS2CPacket;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
-import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
@@ -25,78 +30,115 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ModelEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.client.model.data.ModelData;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/** Draws spells: rendered pixel-art pictures that face the viewer, magic circles on the ground, and blocky 3D models. */
+/**
+ * Draws spells. The server says what happens where, {@link Spectacle} makes a scene of it out of {@link Bit}s and {@link Things},
+ * and this keeps them going and draws them, together with the blocky 3D models.
+ */
 @Mod.EventBusSubscriber(modid = TtrpgMod.MOD_ID, value = Dist.CLIENT)
 public final class FxManager {
-    private static final int MAX_SPRITES = 900;
-    private static final List<Sprite> SPRITES = new ArrayList<>();
+    static final Random RNG = new Random();
+    private static final int MAX_BITS = 2200;
+    private static final int MAX_THINGS = 500;
+    private static final List<Bit> BITS = new ArrayList<>();
+    private static final List<Things.Thing> THINGS = new ArrayList<>();
     private static final List<Effect> EFFECTS = new ArrayList<>();
-    private static final Random RNG = new Random();
+    /** What came up while the lists were being walked through. */
+    private static final List<Bit> NEW_BITS = new ArrayList<>();
+    private static final List<Things.Thing> NEW_THINGS = new ArrayList<>();
+    private static final List<Shake> SHAKES = new ArrayList<>();
     private static ClientLevel level;
+    private static int ticks;
+    /** How hard the view shakes, in degrees. It dies down by itself. */
+    private static float shake;
+    /** Far away fewer small things do. */
+    private static double near = 1;
+
+    /** The longest a frame took to draw all magic, in nanoseconds. */
+    private static long slowest;
+
+    private record Shake(double strong, int at) {}
 
     private FxManager() {}
 
-    /** The flipbooks in textures/fx: how many frames, stacked from top to bottom. */
-    private enum Book {
-        BURST(12), PUFF(8), RING(10), BEAM(6), ORB(6), RUNE(1);
-
-        final int frames;
-
-        Book(int frames) {
-            this.frames = frames;
-        }
-
-        ResourceLocation texture(Look look) {
-            return new ResourceLocation(TtrpgMod.MOD_ID, "textures/fx/" + name().toLowerCase() + "_" + look.id() + ".png");
-        }
-    }
-
-    /** One picture that plays once. */
-    private static final class Sprite {
-        final Book book;
-        final Look look;
-        final Entity follows;
-        final Vec3 speed;
-        final float half;
-        final int life;
-        Vec3 at;
-        int age;
-
-        Sprite(Book book, Look look, Vec3 at, Vec3 speed, Entity follows, float half, int delay, int life) {
-            this.book = book;
-            this.look = look;
-            this.at = at;
-            this.speed = speed;
-            this.follows = follows;
-            this.half = half;
-            this.age = -delay;
-            this.life = life;
-        }
-    }
-
-    /** Something that goes on for a while and may give off sprites. */
+    /** Something that goes on for a while. */
     private static final class Effect {
         final FxS2CPacket m;
         final long seed;
         int age;
+        /** The age at which it ends. */
+        int until;
         boolean stopped;
         /** Where each model stands, on the ground. */
         final List<Vec3> spots = new ArrayList<>();
+        /** What ends together with it. */
+        final List<Things.Thing> owned = new ArrayList<>();
 
         Effect(FxS2CPacket m) {
             this.m = m;
+            this.until = m.ticks();
             this.seed = m.id() * 7919L;
         }
+
+        void own(Things.Thing t) {
+            owned.add(t);
+            add(t);
+        }
+    }
+
+    // --- For Spectacle ---
+
+    static void add(Bit b) {
+        if (BITS.size() + NEW_BITS.size() < MAX_BITS) NEW_BITS.add(b);
+    }
+
+    static void add(Things.Thing t) {
+        if (THINGS.size() + NEW_THINGS.size() < MAX_THINGS) NEW_THINGS.add(t);
+    }
+
+    /** How many small things to make: fewer far away, and as many as the player wants. */
+    static int few(double n) {
+        double want = n * near * Mine.SPARKS.get() / 100.0;
+        return (int) want + (RNG.nextDouble() < want - (int) want ? 1 : 0);
+    }
+
+    static int lightAt(Vec3 at) {
+        return LevelRenderer.getLightColor(level, BlockPos.containing(at.x, at.y + 0.5, at.z));
+    }
+
+    /** The air is never still: smooth eddies that change with place and time. */
+    static Vec3 air(Vec3 p) {
+        double t = ticks * 0.045;
+        return new Vec3(Math.sin(p.y * 1.3 + t) + Math.sin(p.z * 0.7 - t * 0.6), 0.5 * Math.sin(p.x * 1.1 + p.z * 0.9 + t * 0.8), Math.cos(p.x * 1.2 - t) + Math.sin(p.y * 0.9 + t * 0.7));
+    }
+
+    /** Shakes the view in so many ticks, less from far away. */
+    static void shake(Vec3 at, double strong, int delay) {
+        SHAKES.add(new Shake(strong * Math.max(0, 1 - eye().distanceTo(at) / 40), ticks + delay));
+    }
+
+    /** Lights up the whole sky for a moment, as lightning does. The game's option "Hide Lightning Flashes" turns it off. */
+    static void flashSky(Vec3 at) {
+        if (eye().distanceTo(at) < 48) level.setSkyFlashTime(2);
+    }
+
+    private static Vec3 eye() {
+        return Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+    }
+
+    private static void nearTo(Vec3 at) {
+        near = Mth.clamp(1.35 - eye().distanceTo(at) / 64, 0.3, 1);
     }
 
     // --- Starting ---
@@ -105,121 +147,128 @@ public final class FxManager {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         changeLevel(mc.level);
-        Vec3 at = m.from();
+        nearTo(m.to());
+        Entity on = m.entity() < 0 ? null : mc.level.getEntity(m.entity());
         switch (m.kind()) {
             case STOP -> EFFECTS.forEach(e -> {
                 if (e.m.id() == m.id()) e.stopped = true;
             });
-            case BURST -> burst(m, delayAt(m.to()));
-            case CONE -> cone(m);
+            case CAST -> {
+                if (on != null) Spectacle.cast(on, m.to(), m.look(), m.count(), on == mc.player && mc.options.getCameraType().isFirstPerson());
+            }
+            case RIBBON -> {
+                if (on != null) add(new Bonds.Ribbon(m.from(), on, m.look(), m.ticks()));
+                EFFECTS.add(new Effect(m)); // so that the impact waits
+            }
+            case HOLD -> {
+                if (on != null) hold(m, on);
+            }
+            case BURST -> Spectacle.impact(m.to(), m.size(), m.look(), delayAt(m.to()));
+            case BLAST -> blast(m.to(), m.size(), m.look(), delayAt(m.to()));
+            case CONE -> Spectacle.cone(m.from(), m.to().subtract(m.from()).normalize(), m.size(), m.look());
+            case RING -> Spectacle.ring(m.to(), m.size(), m.look());
+            case BEAM -> Spectacle.beam(m.from(), m.to(), m.look(), m.size());
+            case GUST -> Spectacle.gust(m.from(), m.to(), m.size(), m.look());
+            case COLUMN -> Spectacle.column(m.to(), m.size(), m.look());
             case ON -> {
-                Entity on = mc.level.getEntity(m.entity());
-                if (on != null) glow(on, m.look());
+                if (on != null) Spectacle.on(on, m.look());
             }
-            case RING, COLUMN, BOLT, BEAM -> {
-                EFFECTS.add(new Effect(m));
-                if (m.kind() == Fx.Kind.RING) {
-                    int n = Math.min(24, 6 + (int) (m.size() * 2));
-                    for (int i = 0; i < n; i++) {
-                        double a = i * Math.PI * 2 / n + RNG.nextDouble() * 0.3;
-                        Vec3 out = new Vec3(Math.cos(a), 0, Math.sin(a));
-                        sprite(Book.PUFF, m.look(), at.add(out.scale(0.5)).add(0, 0.35, 0), out.scale(m.size() / 13), null, 0.28f, RNG.nextInt(3), 11);
-                    }
-                }
-            }
+            case BOLT, ORBIT, ECHO -> EFFECTS.add(new Effect(m));
             case ZONE, RISE, FALL -> {
                 Effect e = new Effect(m);
                 place(e);
+                if (m.kind() == Fx.Kind.ZONE) e.own(new Things.Sigil(m.to().add(0, 0.05, 0), m.size(), m.look(), e.seed, true, 0, m.ticks()));
                 EFFECTS.add(e);
             }
-            case ORBIT -> EFFECTS.add(new Effect(m));
         }
+    }
+
+    private static void hold(FxS2CPacket m, Entity on) {
+        Effect old = null;
+        for (Effect e : EFFECTS) if (e.m.kind() == Fx.Kind.HOLD && e.m.entity() == m.entity() && e.m.count() == m.count()) old = e;
+        if (m.ticks() == 0) {
+            if (old == null) return;
+            EFFECTS.remove(old);
+            if (old.age > 0) Bonds.end(on, old.m.look());
+            return;
+        }
+        Effect now = new Effect(m);
+        if (old != null) {
+            EFFECTS.remove(old);
+            now.age = old.age;
+        } else for (Things.Thing t : NEW_THINGS) {
+            // It shows once the ribbon is there
+            if (t instanceof Bonds.Ribbon r && r.on == on) now.age = -r.life + 4;
+        }
+        now.until = Math.max(0, now.age) + m.ticks() + Math.min(0, now.age);
+        EFFECTS.add(now);
+    }
+
+    /** Whether any magic has hold of this creature. */
+    static boolean isHeld(Entity e) {
+        return EFFECTS.stream().anyMatch(x -> x.m.kind() == Fx.Kind.HOLD && x.m.entity() == e.getId());
+    }
+
+    private static void blast(Vec3 at, float size, Look look, int delay) {
+        Spectacle.blast(at, size, look, delay);
+        EFFECTS.add(new Effect(new FxS2CPacket(Fx.Kind.BLAST, look, "", at, at, -1, size, delay + 1, 1, 0)));
+    }
+
+    /** What an explosion does at the moment it goes off. */
+    private static void boom(FxS2CPacket m) {
+        Vec3 at = m.to();
+        // The game's own explosion, the one of TNT, over the sound of this kind of magic
+        level.playLocalSound(at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 4, 0.6f + RNG.nextFloat() * 0.16f, false);
+        level.playLocalSound(at.x, at.y, at.z, ModSounds.get(m.look().hitSound()), SoundSource.PLAYERS, 0.8f, 0.8f + RNG.nextFloat() * 0.1f, false);
+        shake(at, Math.min(1, m.size() / 6) * 2.2, 0);
     }
 
     /** Clears the picture, so that the next one shows a single spell. For automated checks. */
     public static void forget() {
-        SPRITES.clear();
-        EFFECTS.clear();
+        for (List<?> l : List.of(BITS, THINGS, EFFECTS, NEW_BITS, NEW_THINGS, SHAKES)) l.clear();
+        shake = 0;
+    }
+
+    /** How much is in the air and how long the slowest frame took since the last call. For automated checks. */
+    public static String load() {
+        String out = BITS.size() + " bits, " + THINGS.size() + " things, slowest frame " + slowest / 10_000 / 100.0 + " ms";
+        slowest = 0;
+        return out;
     }
 
     private static void changeLevel(ClientLevel now) {
         if (level == now) return;
         level = now;
-        SPRITES.clear();
-        EFFECTS.clear();
-    }
-
-    private static void sprite(Book book, Look look, Vec3 at, Vec3 speed, Entity follows, float half, int delay, int life) {
-        if (SPRITES.size() < MAX_SPRITES) SPRITES.add(new Sprite(book, look, at, speed, follows, half, delay, life));
+        forget();
+        Canvas.prepare();
     }
 
     /** A burst waits for the bolt that brings it. */
     private static int delayAt(Vec3 at) {
         int wait = 0;
         for (Effect e : EFFECTS) {
-            if (e.m.kind() == Fx.Kind.BOLT && e.age <= 1 && e.m.to().distanceToSqr(at) < 2.5) wait = Math.max(wait, e.m.ticks() - 1);
+            if ((e.m.kind() == Fx.Kind.BOLT || e.m.kind() == Fx.Kind.RIBBON) && e.age <= 1 && e.m.to().distanceToSqr(at) < 2.5) wait = Math.max(wait, e.m.ticks() - 1);
         }
         return wait;
-    }
-
-    private static Vec3 scatter(double radius) {
-        Vec3 v = new Vec3(RNG.nextGaussian(), RNG.nextGaussian(), RNG.nextGaussian()).normalize();
-        return v.scale(radius * Math.cbrt(RNG.nextDouble()));
-    }
-
-    private static void burst(FxS2CPacket m, int delay) {
-        float middle = Math.min(2.6f, m.size() * 1.05f);
-        sprite(Book.BURST, m.look(), m.to(), Vec3.ZERO, null, middle, delay, 14);
-        if (m.size() > 1.7f) {
-            int more = Math.min(26, (int) (m.size() * m.size() * 0.7));
-            for (int i = 0; i < more; i++) {
-                Vec3 off = scatter(m.size() * 0.92).multiply(1, 0.6, 1);
-                sprite(Book.BURST, m.look(), m.to().add(off.x, Math.max(-0.2, off.y), off.z), off.scale(0.01), null, 0.8f + RNG.nextFloat() * 0.8f, delay + 1 + (int) (off.length() * 0.7), 11 + RNG.nextInt(4));
-            }
-        }
-        for (int i = 0; i < 6 + m.size() * 3; i++) {
-            Vec3 way = scatter(1).normalize();
-            sprite(Book.PUFF, m.look(), m.to(), way.scale(0.06 + m.size() * 0.055 * RNG.nextDouble()), null, 0.14f + RNG.nextFloat() * 0.16f, delay + RNG.nextInt(4), 10 + RNG.nextInt(7));
-        }
-    }
-
-    private static void cone(FxS2CPacket m) {
-        Vec3 way = m.to().subtract(m.from()).normalize();
-        Vec3 side = way.cross(new Vec3(0, 1, 0)).normalize();
-        Vec3 up = side.cross(way);
-        for (int i = 0; i < 34; i++) {
-            double far = m.size() * Math.sqrt((i + 1) / 34.0);
-            double a = RNG.nextDouble() * Math.PI * 2;
-            double wide = far * 0.55 * Math.sqrt(RNG.nextDouble());
-            Vec3 at = m.from().add(way.scale(far)).add(side.scale(Math.cos(a) * wide)).add(up.scale(Math.sin(a) * wide * 0.6));
-            boolean big = i % 2 == 0;
-            sprite(big ? Book.BURST : Book.PUFF, m.look(), at, way.scale(0.09), null, big ? 0.25f + (float) far * 0.11f : 0.25f, (int) (far * 0.9), 11);
-        }
-    }
-
-    /** Little lights that climb around a creature. */
-    private static void glow(Entity on, Look look) {
-        float wide = on.getBbWidth() * 0.5f + 0.35f;
-        for (int i = 0; i < 12; i++) {
-            double a = i * Math.PI * 2 / 12 * 2.4;
-            Vec3 at = new Vec3(Math.cos(a) * wide, on.getBbHeight() * i / 14.0, Math.sin(a) * wide);
-            sprite(Book.PUFF, look, at, new Vec3(0, 0.05, 0), on, 0.20f + RNG.nextFloat() * 0.08f, i * 2 / 3, 12);
-        }
     }
 
     private static void place(Effect e) {
         FxS2CPacket m = e.m;
         if (m.model().isEmpty()) return;
+        boolean ice = m.model().equals("ice_shard");
         Random r = new Random(e.seed);
         int n = m.kind() == Fx.Kind.ZONE ? m.model().equals("guardian") || m.model().equals("fireball") ? 1 : Mth.clamp((int) (m.size() * m.size() * 0.6), 4, 26) : m.count();
         for (int i = 0; i < n; i++) {
             double a = i * 2.39996 + r.nextDouble() * 0.4; // the angle that spreads points evenly
             double far = n == 1 ? 0 : m.size() * Math.sqrt((i + 0.5) / n) * 0.95;
-            e.spots.add(floor(m.to().add(Math.cos(a) * far, 0, Math.sin(a) * far)));
+            Vec3 spot = floor(m.to().add(Math.cos(a) * far, 0, Math.sin(a) * far));
+            if (ice) e.own(new Things.Crystal(spot, new Vec3(r.nextGaussian() * 0.22, 1, r.nextGaussian() * 0.22), 1.2 + r.nextDouble() * 1.3, 0.18 + r.nextDouble() * 0.12, m.look(), i / 3, m.ticks() - 2));
+            else e.spots.add(spot);
         }
     }
 
-    private static Vec3 floor(Vec3 at) {
+    /** The ground below, or the same point when there is none near. */
+    static Vec3 floor(Vec3 at) {
         var hit = level.clip(new ClipContext(at.add(0, 2.5, 0), at.subtract(0, 4, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, Minecraft.getInstance().player));
         return hit.getType() == HitResult.Type.MISS || hit.isInside() ? at : hit.getLocation();
     }
@@ -232,55 +281,72 @@ public final class FxManager {
         if (event.phase != TickEvent.Phase.END || mc.isPaused()) return;
         if (mc.level == null) {
             level = null;
-            SPRITES.clear();
-            EFFECTS.clear();
+            forget();
             return;
         }
         changeLevel(mc.level);
-        SPRITES.removeIf(s -> {
-            if (++s.age > 0) s.at = s.at.add(s.speed);
-            return s.age >= s.life || s.follows != null && s.follows.isRemoved();
+        ticks++;
+        shake *= 0.80f;
+        SHAKES.removeIf(s -> {
+            if (s.at > ticks) return false;
+            shake = Math.max(shake, (float) s.strong);
+            return true;
         });
+        BITS.removeIf(Bit::tick);
+        THINGS.removeIf(Things.Thing::step);
+        List<Runnable> blasts = new ArrayList<>(); // they add effects of their own
         EFFECTS.removeIf(e -> {
             e.age++;
-            if (e.m.entity() >= 0 && mc.level.getEntity(e.m.entity()) == null) return true;
-            giveOff(e);
-            return e.stopped || e.age >= e.m.ticks();
+            boolean over = e.m.entity() >= 0 && mc.level.getEntity(e.m.entity()) == null;
+            if (!over) {
+                nearTo(e.m.to());
+                giveOff(e, blasts);
+                // The server says when a hold ends. It lets go a moment later than its time, so nothing ends too early here
+                over = e.stopped || e.age >= e.until + (e.m.kind() == Fx.Kind.HOLD ? 40 : 0);
+            }
+            if (over) e.owned.forEach(Things.Thing::finish);
+            return over;
         });
+        blasts.forEach(Runnable::run);
+        BITS.addAll(NEW_BITS);
+        THINGS.addAll(NEW_THINGS);
+        NEW_BITS.clear();
+        NEW_THINGS.clear();
     }
 
-    private static void giveOff(Effect e) {
+    private static void giveOff(Effect e, List<Runnable> blasts) {
         FxS2CPacket m = e.m;
         switch (m.kind()) {
+            case BLAST -> {
+                if (e.age >= m.ticks()) boom(m);
+            }
+            case HOLD -> Bonds.tick(level.getEntity(m.entity()), Hold.values()[m.count()], m.look(), e.age);
+            case ECHO -> {
+                if (e.age < m.ticks()) return;
+                level.playLocalSound(m.to().x, m.to().y, m.to().z, ModSounds.get(m.model()), SoundSource.PLAYERS, 0.9f, 1, false);
+                if (ModSounds.low(m.model()) != null) level.playLocalSound(m.to().x, m.to().y, m.to().z, ModSounds.low(m.model()), SoundSource.PLAYERS, 0.9f, 1, false);
+            }
             case BOLT -> {
                 Vec3 at = m.from().lerp(m.to(), Math.min(1, e.age / (double) m.ticks()));
-                sprite(Book.PUFF, m.look(), at, scatter(0.03), null, 0.26f, 0, 9);
-                sprite(Book.PUFF, m.look(), at.lerp(m.from(), 0.5 / m.ticks()), scatter(0.02), null, 0.18f, 0, 7);
+                Spectacle.trail(at, m.from().subtract(m.to()).scale(1.0 / m.ticks()), m.look(), m.model().equals("fireball"));
             }
-            case ZONE -> {
-                boolean cloud = m.look() == Look.POISON || m.look() == Look.SHADOW;
-                int n = cloud ? 4 : m.size() > 5 ? 3 : 2;
-                for (int i = 0; i < n; i++) {
-                    double a = RNG.nextDouble() * Math.PI * 2;
-                    double far = m.size() * Math.sqrt(RNG.nextDouble());
-                    Vec3 at = m.to().add(Math.cos(a) * far, 0.3 + RNG.nextDouble() * 1.2, Math.sin(a) * far);
-                    boolean big = i == 0 && (cloud || e.age % 3 == 0);
-                    sprite(big ? Book.BURST : Book.PUFF, m.look(), at, new Vec3(0, 0.03, 0), null, big ? 0.9f : 0.24f, 0, big ? 16 : 14);
-                }
+            case ZONE -> Spectacle.area(m.to(), m.size(), m.look(), e.age);
+            case ORBIT -> {
+                Entity around = level.getEntity(m.entity());
+                if (e.age % 5 == 0 && m.count() > 1 && around != null && !(around == Minecraft.getInstance().player && !Mine.CIRCLING_ME.get()))
+                    Spectacle.area(around.position(), m.size(), m.look(), 2);
             }
             case FALL -> {
                 for (int i = 0; i < e.spots.size(); i++) {
-                    if (e.age == landing(e, i)) {
-                        sprite(Book.BURST, m.look(), e.spots.get(i).add(0, 0.6, 0), Vec3.ZERO, null, m.model().equals("meteor") ? 2.4f : 0.9f, 0, 13);
-                    } else if (e.age < landing(e, i) && e.age > landing(e, i) - 10) {
-                        sprite(Book.PUFF, m.look(), falling(e, i, e.age), scatter(0.04), null, 0.4f, 0, 8);
+                    Vec3 spot = e.spots.get(i).add(0, 0.6, 0);
+                    if (e.age < landing(e, i) && e.age > landing(e, i) - 10) Spectacle.trail(falling(e, i, e.age), new Vec3(0.5, 1.5, 0.3), m.look(), true);
+                    if (e.age != landing(e, i)) continue;
+                    if (m.model().equals("meteor")) blasts.add(() -> blast(spot, 4.5f, m.look(), 0));
+                    else {
+                        Spectacle.impact(spot, 1.7, m.look(), 1);
+                        if (i % 2 == 0) level.playLocalSound(spot.x, spot.y, spot.z, ModSounds.get(m.look().hitSound()), SoundSource.PLAYERS, 0.9f, 0.75f + RNG.nextFloat() * 0.35f, false);
                     }
                 }
-            }
-            case COLUMN -> {
-                if (e.age > 9) return;
-                double a = RNG.nextDouble() * Math.PI * 2;
-                sprite(Book.PUFF, m.look(), m.to().add(Math.cos(a) * m.size(), 0.2, Math.sin(a) * m.size()), new Vec3(0, 0.16, 0), null, 0.28f, 0, 12);
             }
             default -> {}
         }
@@ -296,46 +362,57 @@ public final class FxManager {
         return e.spots.get(i).add(left * 0.5, 0.4 + left * 1.5, left * 0.3);
     }
 
+    /** Explosions shake the view a little. The game's own slider "Distortion Effects" weakens it or turns it off. */
+    @SubscribeEvent
+    public static void onCamera(ViewportEvent.ComputeCameraAngles event) {
+        if (shake < 0.02f || level == null) return;
+        float strong = shake * Minecraft.getInstance().options.screenEffectScale().get().floatValue();
+        double t = ticks + event.getPartialTick();
+        event.setRoll(event.getRoll() + strong * Mth.sin((float) (t % 1000) * 2.3f));
+        event.setPitch(event.getPitch() + strong * 0.6f * Mth.sin((float) (t % 1000) * 3.1f));
+    }
+
     // --- Drawing ---
 
     @SubscribeEvent
     public static void onRender(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || SPRITES.isEmpty() && EFFECTS.isEmpty()) return;
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || BITS.isEmpty() && EFFECTS.isEmpty() && THINGS.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != level) return;
-        Camera camera = event.getCamera();
+        long start = System.nanoTime();
         PoseStack pose = event.getPoseStack();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         float part = event.getPartialTick();
         pose.pushPose();
-        pose.translate(-camera.getPosition().x, -camera.getPosition().y, -camera.getPosition().z);
-        for (Effect e : EFFECTS) draw(e, camera, pose, buffers, part);
-        for (Sprite s : SPRITES) {
-            if (s.age < 0) continue;
-            Vec3 at = s.at.add(s.speed.scale(part));
-            if (s.follows != null) at = at.add(s.follows.getPosition(part));
-            // Never a wall of colour right before the eyes
-            if (at.distanceToSqr(camera.getPosition()) < 0.5 + 6 * s.half * s.half) continue;
-            int frame = Math.min(s.book.frames - 1, (int) ((s.age + part) * s.book.frames / s.life));
-            billboard(buffers, pose, camera, s.book, s.look, frame, at, s.half);
-        }
-        pose.popPose();
+        Vec3 eye = event.getCamera().getPosition();
+        pose.translate(-eye.x, -eye.y, -eye.z);
+        Canvas c = new Canvas(pose, event.getCamera(), part);
+        for (Effect e : EFFECTS) draw(e, c, buffers);
         buffers.endBatch();
+        for (Bit b : BITS) b.draw(c);
+        for (Things.Thing t : THINGS) if (t.age >= 0) t.draw(c, t.age + part);
+        c.finish();
+        pose.popPose();
+        slowest = Math.max(slowest, System.nanoTime() - start);
     }
 
-    private static void draw(Effect e, Camera camera, PoseStack pose, MultiBufferSource buffers, float part) {
+    private static void draw(Effect e, Canvas c, MultiBufferSource buffers) {
         FxS2CPacket m = e.m;
-        float age = e.age + part;
-        float through = Mth.clamp(age / m.ticks(), 0, 1);
+        PoseStack pose = c.pose;
+        float age = e.age + c.part;
         switch (m.kind()) {
             case BOLT -> {
-                Vec3 at = m.from().lerp(m.to(), through);
-                if (at.distanceToSqr(camera.getPosition()) < 1.2) return;
-                if (m.model().isEmpty()) {
-                    billboard(buffers, pose, camera, Book.ORB, m.look(), e.age % Book.ORB.frames, at, 0.34f);
+                Vec3 at = m.from().lerp(m.to(), Mth.clamp(age / m.ticks(), 0, 1));
+                if (at.distanceToSqr(c.eye) < 1.2) return;
+                Vec3 way = m.to().subtract(m.from());
+                if (m.model().isEmpty() || m.model().equals("orb")) {
+                    orb(c, at, m.look(), 0.36, age, e.seed);
                     return;
                 }
-                Vec3 way = m.to().subtract(m.from());
+                if (m.model().equals("ice_shard")) {
+                    ice(c, at, m.look(), new Quaternionf().rotationTo(new Vector3f(0, 1, 0), way.normalize().toVector3f()).rotateY(age * 0.4f), 0.13f, 0.55f);
+                    return;
+                }
                 pose.pushPose();
                 pose.translate(at.x, at.y, at.z);
                 pose.mulPose(Axis.YP.rotation((float) Math.atan2(way.x, way.z)));
@@ -345,33 +422,52 @@ public final class FxManager {
                 model(m.model(), pose, buffers, m.model().equals("fireball") ? 0.9f : 0.75f, 1, upright);
                 pose.popPose();
             }
-            case BEAM -> beam(e, camera, pose, buffers, m.from(), m.to(), 0.30f * (1 - through * through));
-            case COLUMN -> {
-                float wide = (float) Math.min(2.2, m.size()) * Mth.sin((float) Math.PI * Math.min(1, through * 0.85f + 0.15f));
-                beam(e, camera, pose, buffers, m.to(), m.to().add(0, 14, 0), wide);
-                ground(buffers, pose, Book.RING, m.look(), (int) (through * 9), m.to().add(0, 0.06, 0), (float) m.size() * 1.6f, 0);
+            case HOLD -> {
+                Entity on = level.getEntity(m.entity());
+                if (on == null) return;
+                int place = 0, of = 0;
+                for (Effect o : EFFECTS) {
+                    if (o.m.kind() != Fx.Kind.HOLD || o.m.entity() != m.entity() || Bonds.sign(Hold.values()[o.m.count()]) < 0) continue;
+                    if (o == e) place = of;
+                    of++;
+                }
+                Bonds.draw(c, on, Hold.values()[m.count()], m.look(), age, Math.max(0, e.until - age), Math.min(60, m.ticks() * 0.35f), place, of);
             }
-            case RING -> ground(buffers, pose, Book.RING, m.look(), Math.min(9, (int) (through * 10)), m.to().add(0, 0.07, 0), m.size() * 1.08f, 0);
-            case ZONE -> {
-                float grow = Math.min(1, age / 8) * Math.min(1, (m.ticks() - age) / 8);
-                ground(buffers, pose, Book.RUNE, m.look(), 0, m.to().add(0, 0.05, 0), m.size() * grow, age * 0.02f);
-                standing(e, pose, buffers, grow, age);
-            }
+            case ZONE -> standing(e, pose, buffers, Math.min(1, age / 8) * Math.min(1, (m.ticks() - age) / 8), age);
             case RISE -> standing(e, pose, buffers, Math.min(1, age / 5) * Math.min(1, (m.ticks() - age) / 8), age);
-            case ORBIT -> orbit(e, camera, pose, buffers, age, part);
+            case ORBIT -> orbit(e, c, buffers, age);
             case FALL -> {
                 for (int i = 0; i < e.spots.size(); i++) {
                     if (age > landing(e, i) || age < landing(e, i) - 12) continue;
                     Vec3 at = falling(e, i, age);
+                    if (m.model().equals("hail")) {
+                        ice(c, at, m.look(), new Quaternionf().rotationXYZ(age * 0.3f + i, i * 1.2f, age * 0.2f), 0.34f, 0.34f);
+                        continue;
+                    }
                     pose.pushPose();
                     pose.translate(at.x, at.y, at.z);
                     pose.mulPose(Axis.YP.rotationDegrees(age * 13 + i * 70));
                     pose.mulPose(Axis.XP.rotationDegrees(age * 17));
-                    model(m.model(), pose, buffers, m.model().equals("meteor") ? 2.4f : 1.3f, 1, false);
+                    model(m.model(), pose, buffers, 2.4f, 1, false);
                     pose.popPose();
                 }
             }
             default -> {}
+        }
+    }
+
+    private static void ice(Canvas c, Vec3 at, Look look, Quaternionf turn, float wide, float high) {
+        c.box(look, Canvas.ice(1), Canvas.BRIGHT, at, turn, wide, high, wide);
+        c.box(look, Canvas.ice(2), Canvas.BRIGHT, at, turn, wide * 0.7f, high * 1.25f, wide * 0.7f);
+    }
+
+    /** Raw magic: a small boiling cloud with sparks that whirl around it. */
+    private static void orb(Canvas c, Vec3 at, Look look, double size, float age, long seed) {
+        c.billboard(Canvas.sheet(look), Canvas.orb((int) (age * 0.8f)), -1, Canvas.BRIGHT, at, size * (1 + 0.1 * Math.sin(age * 0.7 + seed)), 0);
+        for (int i = 0; i < 3; i++) {
+            double a = age * (0.4 + i * 0.1) + i * 2.1 + seed, b = age * 0.23 + i * 2.1;
+            Vec3 off = new Vec3(Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)).scale(size * 1.3);
+            c.billboard(Canvas.sheet(look), new Canvas.Shape((i * 4 + (int) seed) & 7, 0).cell(1), -1, Canvas.BRIGHT, at.add(off), size * 0.35, a * 0.5);
         }
     }
 
@@ -409,23 +505,25 @@ public final class FxManager {
         }
     }
 
-    private static void orbit(Effect e, Camera camera, PoseStack pose, MultiBufferSource buffers, float age, float part) {
+    private static void orbit(Effect e, Canvas c, MultiBufferSource buffers, float age) {
         FxS2CPacket m = e.m;
+        PoseStack pose = c.pose;
         Entity around = level.getEntity(m.entity());
         if (around == null) return;
-        Vec3 middle = around.getPosition(part).add(0, around.getBbHeight() * 0.55, 0);
+        Vec3 middle = around.getPosition(c.part).add(0, around.getBbHeight() * 0.55, 0);
         boolean lone = m.count() == 1;
         // What circles the viewer stays low and small, so that it doesn't stand in the way
         Minecraft mc = Minecraft.getInstance();
         boolean own = !lone && around == mc.player && mc.options.getCameraType().isFirstPerson();
+        if (own && !Mine.CIRCLING_ME.get()) return;
         if (own) middle = middle.subtract(0, 0.75, 0);
         float grow = Math.min(1, age / 6) * Math.min(1, (m.ticks() - age) / 6);
         for (int i = 0; i < m.count(); i++) {
             float a = age * (lone ? 0.05f : 0.09f) + i * Mth.TWO_PI / m.count();
             Vec3 at = middle.add(Mth.cos(a) * m.size(), (lone ? 0.7 : 0) + 0.15 * Mth.sin(age * 0.12f + i * 2), Mth.sin(a) * m.size());
-            if (at.distanceToSqr(camera.getPosition()) < 0.35) continue;
+            if (at.distanceToSqr(c.eye) < 0.35) continue;
             if (m.model().isEmpty()) {
-                billboard(buffers, pose, camera, Book.ORB, m.look(), (e.age / 2 + i) % Book.ORB.frames, at, 0.3f * grow);
+                orb(c, at, m.look(), 0.2 * grow, age, e.seed + i);
                 continue;
             }
             pose.pushPose();
@@ -448,53 +546,6 @@ public final class FxManager {
         RenderType type = Sheets.cutoutBlockSheet();
         mc.getBlockRenderer().getModelRenderer().renderModel(pose.last(), buffers.getBuffer(type), null, model, 1, 1, 1, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, type);
         pose.popPose();
-    }
-
-    private static void billboard(MultiBufferSource buffers, PoseStack pose, Camera camera, Book book, Look look, int frame, Vec3 at, float half) {
-        Vector3f left = new Vector3f(camera.getLeftVector()).mul(half);
-        Vector3f up = new Vector3f(camera.getUpVector()).mul(half);
-        Vec3 l = new Vec3(left);
-        Vec3 u = new Vec3(up);
-        quad(buffers, pose, book, look, frame, at.add(l).add(u), at.subtract(l).add(u), at.subtract(l).subtract(u), at.add(l).subtract(u));
-    }
-
-    private static void ground(MultiBufferSource buffers, PoseStack pose, Book book, Look look, int frame, Vec3 at, float half, float turn) {
-        Vec3 x = new Vec3(Math.cos(turn), 0, Math.sin(turn)).scale(half);
-        Vec3 z = new Vec3(-Math.sin(turn), 0, Math.cos(turn)).scale(half);
-        quad(buffers, pose, book, look, frame, at.subtract(x).subtract(z), at.add(x).subtract(z), at.add(x).add(z), at.subtract(x).add(z));
-    }
-
-    /** A ray that always shows its broad side. Lightning breaks into jagged pieces that jump about. */
-    private static void beam(Effect e, Camera camera, PoseStack pose, MultiBufferSource buffers, Vec3 from, Vec3 to, float half) {
-        if (half <= 0.02f) return;
-        Vec3 way = to.subtract(from);
-        boolean jagged = e.m.look() == Look.LIGHTNING;
-        int pieces = Mth.clamp((int) Math.ceil(way.length() / (jagged ? 0.9 : Math.max(1, half * 2))), 1, 60);
-        Random r = new Random(e.seed + e.age / 2);
-        Vec3 last = from;
-        for (int i = 1; i <= pieces; i++) {
-            Vec3 next = from.add(way.scale(i / (double) pieces));
-            if (jagged && i < pieces) next = next.add((r.nextDouble() - 0.5) * 0.7, (r.nextDouble() - 0.5) * 0.7, (r.nextDouble() - 0.5) * 0.7);
-            Vec3 side = next.subtract(last).cross(last.subtract(camera.getPosition())).normalize().scale(half);
-            quad(buffers, pose, Book.BEAM, e.m.look(), e.age % Book.BEAM.frames, last.add(side), next.add(side), next.subtract(side), last.subtract(side));
-            last = next;
-        }
-    }
-
-    /** Corners in the order top left, top right, bottom right, bottom left. */
-    private static void quad(MultiBufferSource buffers, PoseStack pose, Book book, Look look, int frame, Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
-        VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(book.texture(look)));
-        float v0 = frame / (float) book.frames;
-        float v1 = (frame + 1) / (float) book.frames;
-        corner(out, pose, a, 0, v0);
-        corner(out, pose, b, 1, v0);
-        corner(out, pose, c, 1, v1);
-        corner(out, pose, d, 0, v1);
-    }
-
-    private static void corner(VertexConsumer out, PoseStack pose, Vec3 at, float u, float v) {
-        out.vertex(pose.last().pose(), (float) at.x, (float) at.y, (float) at.z).color(255, 255, 255, 255).uv(u, v)
-                .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(0, 1, 0).endVertex();
     }
 
     /** Asks the game to load models/fx, which no block or item mentions. */

@@ -21,6 +21,9 @@ import com.dfwm.ttrpg.rules.DiceEngine;
 import com.dfwm.ttrpg.rules.RollMode;
 import com.dfwm.ttrpg.rules.Rules5e;
 import com.dfwm.ttrpg.rules.WeaponMastery;
+import com.dfwm.ttrpg.script.Moments;
+import com.dfwm.ttrpg.script.Scripts;
+import com.dfwm.ttrpg.script.Weapon;
 import com.dfwm.ttrpg.sheet.CharacterSheet;
 import com.dfwm.ttrpg.spell.SpellEffects;
 import net.minecraft.server.TickTask;
@@ -61,7 +64,7 @@ final class WeaponHits {
 
     /** @param ranged bow, crossbow or anything else that flies; thrown tridents count as melee
      *  @param bare   no weapon at all: fists, or an animal's claws */
-    private record Hit(ServerPlayer attacker, CharacterSheet sheet, LivingEntity victim, long now, boolean ranged, boolean bare, WeaponProfile weapon, RollMode mode, boolean crit, int attackMod, double weight, List<String> notes) {
+    private record Hit(ServerPlayer attacker, CharacterSheet sheet, LivingEntity victim, long now, boolean ranged, boolean bare, WeaponProfile weapon, Weapon held, RollMode mode, boolean crit, int attackMod, double weight, List<String> notes) {
         CharacterBuild build() {
             return sheet.build();
         }
@@ -129,6 +132,7 @@ final class WeaponHits {
         boolean bare = !ranged && !thrown && (WeaponProfile.isBare(weapon) || shaped);
         if (shaped && bare) weaponDamage = Math.min(weaponDamage, 1); // an animal bites, whatever it held before
 
+        Weapon held = Weapon.of(weapon, bare, thrown);
         int attackMod = attackMod(sheet, profile, ranged, bare, shaped, now);
         double weight = WeaponProfile.weight(weapon, ranged, bare);
         double modScale = TtrpgConfig.ABILITY_MOD_DAMAGE_SCALE.get() * weight;
@@ -141,9 +145,10 @@ final class WeaponHits {
         boolean reckless = !ranged && sheet.hasBuff("reckless_attack", now);
         boolean ready = b.has("feral_instinct") && victim.getHealth() >= victim.getMaxHealth();
         for (String buff : List.of("steady_aim", "studied_attacks", "foresight")) ready |= sheet.hasBuff(buff, now);
+        Moments.Attack scripted = Scripts.fireAttack(attacker, sheet, victim, !ranged && !thrown, held);
         RollMode mode = RollMode.resolve(
-                vexed || unaware || reckless || ready || Buffs.isUnseen(sheet, now) || Conditions.isExposed(victim) || marked && b.has("precise_hunter"),
-                attacker.hasEffect(MobEffects.BLINDNESS) || attacker.hasEffect(MobEffects.POISON) || ArmorClass.of(attacker, sheet, now).untrained()
+                scripted != null && scripted.easier || vexed || unaware || reckless || ready || Buffs.isUnseen(sheet, now) || Conditions.isExposed(victim) || marked && b.has("precise_hunter"),
+                scripted != null && scripted.harder || attacker.hasEffect(MobEffects.BLINDNESS) || attacker.hasEffect(MobEffects.POISON) || ArmorClass.of(attacker, sheet, now).untrained()
         );
         if (vexed) sheet.setVexTarget(null);
         Buffs.revealBy(attacker, sheet);
@@ -152,12 +157,17 @@ final class WeaponHits {
         boolean crit = false;
         boolean rollsToHit = TtrpgConfig.PLAYERS_ROLL_TO_HIT.get();
         DiceEngine.D20Result d20 = full || rollsToHit ? sheet.dice().add(DiceEngine.rollD20(mode, 0, 0, sheet.getSpecies().has("luck"), RNG)) : null;
+        int added = 0;
         if (rollsToHit) {
             int bonus = attackMod + sheet.getProficiencyBonus() + (ranged && b.hasStyle("ARCHERY") ? 2 : 0) + (sheet.hasBuff("bless", now) ? 1 + RNG.nextInt(4) : 0) + (sheet.hasBuff("magic_weapon", now) ? sheet.buffPower("magic_weapon") : 0);
             int need = MonsterStats.armorClass(victim).value();
             boolean hits = sheet.hasBuff("stroke_of_luck", now) || !d20.isNat1() && (d20.isCritical(sheet.getCritThreshold()) || d20.chosenDie() + bonus >= need);
+            if (!hits && !d20.isNat1()) {
+                added = Scripts.fireRoll("attack", attacker, sheet, victim, !ranged && !thrown, d20.chosenDie(), need - d20.chosenDie() - bonus, "attack");
+                hits = d20.chosenDie() + bonus + added >= need;
+            }
             if (!hits) {
-                ModNetwork.sendDiceFeed(attacker, sheet, "Miss (" + (d20.chosenDie() + bonus) + " against " + need + ")");
+                ModNetwork.sendDiceFeed(attacker, sheet, "Miss (" + (d20.chosenDie() + bonus + added) + " against " + need + ")");
                 if (mastery == WeaponMastery.GRAZE && attackMod > 0) event.setAmount(attackMod);
                 else event.setCanceled(true);
                 return;
@@ -166,6 +176,10 @@ final class WeaponHits {
         if (full) {
             sheet.endBuff("studied_attacks");
             crit = sheet.endBuff("stroke_of_luck") || d20.isCritical(sheet.getCritThreshold());
+            if (!crit && !rollsToHit) { // every blow lands, so a better roll can only make it a critical one
+                int missing = sheet.getCritThreshold() - d20.chosenDie();
+                crit = Scripts.fireRoll("attack", attacker, sheet, victim, !ranged && !thrown, d20.chosenDie(), missing, "attack") >= missing;
+            }
             if (crit) {
                 // Rolling the weapon's dice again keeps crits meaningful for any modded weapon.
                 damage += (float) DiceEngine.rollAverageMatched(weaponDamage, RNG);
@@ -179,7 +193,7 @@ final class WeaponHits {
         }
         if (!crit && mode == RollMode.DISADVANTAGE && mastery != WeaponMastery.GRAZE) damage *= 0.8f;
 
-        Hit hit = new Hit(attacker, sheet, victim, now, ranged, bare, profile, mode, crit, attackMod, weight, notes);
+        Hit hit = new Hit(attacker, sheet, victim, now, ranged, bare, profile, held, mode, crit, attackMod, weight, notes);
         if (bare) damage += bareHands(hit, shaped, strength);
         if (full) {
             damage += styleBonus(hit);
@@ -199,7 +213,7 @@ final class WeaponHits {
         if (ranged) return dex;
         boolean monk = sheet.build().has("martial_arts");
         int best = profile.finesse() || monk && (bare || profile.mastery() == WeaponMastery.NICK) ? Math.max(str, dex) : str;
-        Ability magic = sheet.getCharacterClass().getMagicAbility();
+        Ability magic = sheet.build().magicAbility();
         boolean magical = magic != null && (shaped || sheet.hasBuff("shillelagh", now) || sheet.build().has(Invocation.PACT_OF_THE_BLADE));
         return magical ? Math.max(best, sheet.getAbilityMod(magic)) : best;
     }
@@ -309,6 +323,7 @@ final class WeaponHits {
         if (s.getOriginFeats().contains(OriginFeat.ALERT) && v.getHealth() >= v.getMaxHealth()) bonus += Tuning.scale("alert", s.getProficiencyBonus() + level / 2);
         Perk.WeaponHit seen = new Perk.WeaponHit(h.attacker, s, v, h.melee(), h.crit, h.now);
         for (Perk p : b.perks()) if (p.works(h.attacker, s)) bonus += p.onWeaponHit(seen);
+        bonus += Scripts.fireHit(h.attacker, s, v, h.melee(), h.crit, h.held, h.notes);
         return bonus;
     }
 
@@ -430,6 +445,7 @@ final class WeaponHits {
         if (die > 0) {
             if (s.getMarkedTargetUuid() == null) { // the last one died, so the mark moves on
                 s.setMarkedTarget(v.getUUID());
+                Holds.mark(h.attacker, s, v);
                 if (mark.equals("dfwm_ttrpg:hunters_mark")) SpellEffects.huntersLore(h.attacker, s, v);
             }
             if (v.getUUID().equals(s.getMarkedTargetUuid())) {

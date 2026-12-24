@@ -1,7 +1,7 @@
 # How this mod differs from the free 5E rules
 
 The mod follows the System Reference Document 5.2.1. Minecraft runs in real time and has far more fights a day, so some rules had to change.
-`/ttrpg rules original`, `adapted` (the default) or `light` chooses how close you play; each setting can also be changed on its own (see [settings.md](settings.md)).
+`/ttrpg gamemode balanced`, `adapted` (the default) or `original` chooses how close you play; each setting can also be changed on its own (see [settings.md](settings.md)).
 Everything not listed here is meant to work as written. If it doesn't, that is a bug.
 
 ## Fighting
@@ -19,6 +19,7 @@ Everything not listed here is meant to work as written. If it doesn't, that is a
 | Poisoned, Grappled, Deafened. | Poison is Minecraft's own. Grappling and deafness are left out. |
 | Spells in an area hit everyone in it, friends too. | Other players and their creatures are spared, unless you hit each other. |
 | A downed creature needs a Medicine check or magic. | A friend holds use on them for a few seconds, and they get up with 1 hit point. |
+| Someone who is dying waits for the dice. | They can also hold the use feature key (`V`) for 3 seconds to give up and die. |
 | Every hit on a downed creature is a failed death save. | At most one every 3 seconds, because several monsters often strike at once. |
 | Opportunity attacks, reactions, ready. | Left out: they need turns. Reaction spells such as Shield are cast by hand, without the usual wait. |
 | Graze works on a miss. | It works on weak or hindered swings. |
@@ -40,8 +41,10 @@ Everything not listed here is meant to work as written. If it doesn't, that is a
 | In the rules | In this mod |
 |---|---|
 | A Short Rest takes an hour. | Stand still for a few seconds, out of combat, then wait before the next one. |
+| Many spells reach one more creature or last longer with a higher slot. | A higher slot adds damage, healing, creatures or health. Spells such as Bless, Hold Person and Hex gain nothing from one, and the wheel offers no choice for them. |
 | Most spell slots return only with a Long Rest. | A Short Rest returns a few: slot levels worth a quarter of your level. |
 | A Long Rest takes 8 hours. | Sleep in a bed through the night. |
+| You rest to get things back. | A setting (`recoveryMode`) can replace Long Rests with cooldowns: every slot, use and Hit Die returns by itself, one at a time. Spell slots, class features, feats, species traits and Hit Dice can each have a way of their own. |
 | Arcane Recovery, Natural Recovery and similar happen during a Short Rest. | They have their own button. |
 | Exhaustion from hardship. | Each day after the third without sleep (Constitution save), every minute with an empty stomach, and every 30 seconds of freezing add a level, up to 5. |
 
@@ -53,7 +56,28 @@ Everything not listed here is meant to work as written. If it doesn't, that is a
 | Components with a price in gold. | Minecraft items: about 300 gold pieces are a diamond. Revivify takes a diamond, Stoneskin takes diamond dust. |
 | Reading a scroll above your level can fail. | It always works. |
 | Copying a spell takes a check, gold and hours. | It takes lapis lazuli, and always works. |
-| Writing a scroll takes days and gold. | Paper, an ink sac, a spell slot and experience levels. |
+| Writing a scroll takes days and gold. | Paper, an ink sac, a spell slot and experience levels, at a Scribe's Table. |
+
+## Magic items and gear
+
+Simple gear is crafted. Magic items are found in treasure chests, and can be made craftable with a data pack.
+
+| Item | In this mod |
+|---|---|
+| Potions of Healing | 2d4 + 2, 4d4 + 4, 8d4 + 8 and 10d4 + 20 hit points. Drink one, or use it on a friend. |
+| Healer's Kit | Gets a downed friend up with 1 hit point at once, where the rules only stabilize them. 10 uses. |
+| Alchemist's Fire, Acid, Holy Water | Thrown at one creature. There is no saving throw, because you have to aim. Holy Water hurts undead, and monsters that fire can't hurt count as fiends. |
+| Antitoxin | Ends poison, and protects a character from it for 5 minutes. |
+| Wand of Magic Missiles, Wand of Fireballs | 7 charges, and 1d6 + 1 return at sunrise. Hold use longer to spend up to 3. They never crumble. |
+| Staff of Healing | 10 charges, and 1d6 + 4 return at sunrise. 1 to 4 charges cast Cure Wounds of that level, 5 cast Mass Cure Wounds. It has no Lesser Restoration. |
+| Bag of Holding | Room for 54 stacks. Another Bag of Holding doesn't fit. |
+| Immovable Rod | A block that can be set into the air and holds any weight. Using it again takes it back. |
+| Goggles of Night | 18 blocks of Darkvision, or 18 more. The wearer switches it on in the feature wheel. |
+| Boots of Elvenkind | Steps make no sound, Hide rolls with advantage, and monsters notice you only within 8 blocks unless you run or hit them. |
+| Cloak of Protection | +1 to Armor Class and saving throws while you carry it. It takes no armor slot. |
+| Decanter of Endless Water | A water bucket that never runs dry. Sneak and use it for a geyser: Strength save against 13, or 1d4 damage and thrown back. |
+
+The Wand of Fireballs, the Staff of Healing and the Cloak of Protection need attunement: hold use for 2 seconds. Three of them work at once. Attuning to a fourth ends the oldest bond, so an item you lost never blocks you.
 
 ## Characters
 

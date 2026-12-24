@@ -1,6 +1,7 @@
 package com.dfwm.ttrpg.spell;
 
 import com.dfwm.ttrpg.TtrpgApi;
+import com.dfwm.ttrpg.config.Recovers;
 import com.dfwm.ttrpg.config.TtrpgConfig;
 import com.dfwm.ttrpg.config.Turns;
 import com.dfwm.ttrpg.data.CharacterClass;
@@ -10,6 +11,7 @@ import com.dfwm.ttrpg.fx.Look;
 import com.dfwm.ttrpg.network.ModNetwork;
 import com.dfwm.ttrpg.rules.Condition;
 import com.dfwm.ttrpg.rules.DamageType;
+import com.dfwm.ttrpg.script.Scripts;
 import com.dfwm.ttrpg.sheet.CharacterSheet;
 import com.dfwm.ttrpg.systems.ArmorClass;
 import com.dfwm.ttrpg.systems.Buffs;
@@ -45,18 +47,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Casts spells: checks, aims, pays, and then lets the spell's shape decide what happens. */
 public final class SpellCastingEngine {
     /** One-time powers that wait for the next spell. */
     private static final List<String> BENDS = List.of("careful_spell", "distant_spell", "empowered_spell", "extended_spell", "heightened_spell", "quickened_spell", "subtle_spell", "transmuted_spell", "twinned_spell", "overchannel");
-
-    /** Casting these while concentrating on them only ends them. */
-    /** Areas that casting the spell again moves to where you look. */
-    public static final Set<String> MOVES = Set.of("moonbeam", "flaming_sphere", "call_lightning");
-    /** The caster picks the creatures, so villagers, golems and pets are left out. */
-    private static final Set<String> CHOOSES = Set.of("bane", "slow", "divine_word", "mass_suggestion");
-    public static final Set<String> ENDS_ITSELF = Set.of("delayed_blast_fireball", "gaseous_form", "antimagic_field");
 
     private SpellCastingEngine() {}
 
@@ -83,17 +80,24 @@ public final class SpellCastingEngine {
 
     private static final Set<String> FROM_SCROLL = Set.of("scroll");
 
+    /** From a wand or staff. Its spells are as hard to resist as those of a scroll. @return whether it was cast */
+    public static boolean castFromItem(ServerPlayer player, CharacterSheet sheet, SpellDef spell, int slot) {
+        if (!CharacterSheet.isCooldownReady(sheet.getLastCastTick(), player.level().getGameTime(), TtrpgConfig.CAST_COOLDOWN_TICKS.get())) return refuse(player, "Too soon after your last spell.");
+        String whyNot = whyNoScroll(player, sheet, spell);
+        return whyNot == null ? castScroll(player, sheet, spell, slot) : refuse(player, whyNot);
+    }
+
     /** Needs no slot, no materials and no preparation. */
-    static boolean castScroll(ServerPlayer player, CharacterSheet sheet, SpellDef spell) {
+    static boolean castScroll(ServerPlayer player, CharacterSheet sheet, SpellDef spell, int slot) {
         long now = player.level().getGameTime();
         Aim aim;
         try {
-            aim = aim(new Cast(player, sheet, spell, spell.level(), now, FROM_SCROLL, null, null));
+            aim = aim(new Cast(player, sheet, spell, slot, now, FROM_SCROLL, null, null));
         } catch (Power.Refused r) {
             return refuse(player, r.getMessage());
         }
         sheet.setLastCastTick(now);
-        finish(new Cast(player, sheet, spell, spell.level(), now, FROM_SCROLL, aim.target, aim.at), false);
+        finish(new Cast(player, sheet, spell, slot, now, FROM_SCROLL, aim.target, aim.at), false);
         return true;
     }
 
@@ -106,9 +110,10 @@ public final class SpellCastingEngine {
             if (spell.isRepeatable()) sheet.setBuff(spell.againKey(), cast.now() + cast.duration(), cast.slot(), cast.caster().getUUID());
         }
         sheet.dice().open();
-        String result = launch(cast);
+        String result = Fx.by(sheet, () -> launch(cast));
         ModNetwork.sendDiceFeed(cast.caster(), sheet, spell.name() + (cast.slot() > spell.level() ? " (level " + cast.slot() + ")" : "") + (result.isEmpty() ? "" : ": " + result));
         Buffs.apply(cast.caster(), sheet);
+        Scripts.fireCast(cast.caster(), sheet, spell.id(), cast.slot());
     }
 
     /** @return whether it was cast */
@@ -122,14 +127,14 @@ public final class SpellCastingEngine {
         String whyNot = whyNoMagic(player, sheet, now);
         if (whyNot != null) return refuse(player, whyNot);
         boolean concentrating = sheet.getConcentratingSpellId().equals(spellId);
-        if (concentrating && ENDS_ITSELF.contains(spell.icon())) {
+        if (concentrating && spell.has(SpellDef.Trait.ENDS_ON_RECAST)) {
             Concentration.end(player, sheet); // which sets off the fireball
             Buffs.apply(player, sheet);
             return true;
         }
         if (sheet.hasBuff("gaseous_form", now)) return refuse(player, "Mist can't cast spells.");
         if (sheet.hasBuff("antimagic_field", now)) return refuse(player, "No magic works inside your antimagic field.");
-        if (concentrating && MOVES.contains(spell.icon()) && MOVING.containsKey(player.getUUID())) return moveArea(player, sheet, spell, now);
+        if (concentrating && spell.has(SpellDef.Trait.MOVABLE) && MOVING.containsKey(player.getUUID())) return moveArea(player, sheet, spell, now);
         boolean again = concentrating && sheet.hasBuff(spell.againKey(), now);
 
         Set<String> bends = new HashSet<>();
@@ -152,12 +157,12 @@ public final class SpellCastingEngine {
         if (bends.contains("twinned_spell") && second(new Cast(player, sheet, spell, spell.level(), now, bends, aim.target, aim.at)) == null) bends.remove("twinned_spell"); // nobody to share it, so it waits
         if (again) bends.removeAll(List.of("extended_spell", "subtle_spell"));
 
-        boolean remembers = spell.icon().equals("teleport") && player.isCrouching(); // only going there costs a slot
+        boolean remembers = spell.shortId().equals("teleport") && player.isCrouching(); // only going there costs a slot
         int slot = remembers ? spell.level() : again ? sheet.buffPower(spell.againKey()) : spell.isCantrip() ? 0 : pay(player, sheet, spell, requestedSlot, asRitual);
         if (slot < 0) {
             boolean pact = sheet.getCharacterClass().getCaster() == CharacterClass.Caster.PACT;
             if (requestedSlot > spell.level()) return refuse(player, "No level " + requestedSlot + " slots left. Choose another in the spell wheel.");
-            return refuse(player, Turns.words("No level " + spell.level() + "+ spell slots left. Take a " + (pact ? "Short" : "Long") + " Rest."));
+            return refuse(player, Turns.words("No level " + spell.level() + "+ spell slots left. Take a " + (pact ? "Short" : "Long") + " Rest.", Recovers.SPELL_SLOTS));
         }
         if (!again) Materials.pay(player, spell);
         if (spell.isRepeatable()) sheet.tryUse(spell.againKey(), now, 0); // the wait starts
@@ -187,7 +192,7 @@ public final class SpellCastingEngine {
         switch (spell.shape()) {
             case BOLT -> {
                 target = findTarget(player, c.range(), e -> Harm.canHarm(player, e) && SpellEffects.canAffect(spell, e));
-                if (spell.icon().equals("hellish_rebuke") && player.getLastHurtByMob() != null) {
+                if (spell.shortId().equals("hellish_rebuke") && player.getLastHurtByMob() != null) {
                     LivingEntity attacker = player.getLastHurtByMob();
                     if (Harm.canHarm(player, attacker) && attacker.distanceTo(player) <= c.range()) target = attacker;
                 }
@@ -196,7 +201,7 @@ public final class SpellCastingEngine {
             }
             case HEAL, ALLY -> {
                 boolean heal = spell.shape() == SpellDef.Shape.HEAL;
-                boolean raises = spell.icon().equals("spare_the_dying") || spell.icon().equals("revivify");
+                boolean raises = spell.shortId().equals("spare_the_dying") || spell.shortId().equals("revivify");
                 target = player.isShiftKeyDown() && !raises ? player : findTarget(player, c.range(), e -> raises ? SpellEffects.isDowned(e) : heal ? (e instanceof Player || Harm.isBystander(player, e)) && e.getHealth() < e.getMaxHealth() : SpellEffects.hasCharacter(e));
                 if (target == null) target = player;
                 if (heal && target.getHealth() >= target.getMaxHealth() && !(spell.level() >= 6 && SpellEffects.isIll(target, false))) throw new Power.Refused("You are already at full health.");
@@ -207,7 +212,7 @@ public final class SpellCastingEngine {
             }
             case BURST, ZONE -> at = lookedAt(player, c.range(), spell.shape() == SpellDef.Shape.ZONE);
             case SMITE -> {
-                if (c.sheet().hasBuff("smite:" + spell.icon(), c.now())) throw new Power.Refused(spell.name() + " is already waiting for your next hit.");
+                if (c.sheet().hasBuff("smite:" + spell.shortId(), c.now())) throw new Power.Refused(spell.name() + " is already waiting for your next hit.");
             }
             case CONE, LINE, NOVA, AURA, HEAL_AREA, SELF, ALLIES, SUMMON -> {}
         }
@@ -216,19 +221,31 @@ public final class SpellCastingEngine {
         boolean onlyAfflicts = spell.condition() != null && spell.save() != null && !spell.dealsDamage() && spell.action().isEmpty();
         boolean atOnce = spell.shape() == SpellDef.Shape.BURST || spell.shape() == SpellDef.Shape.CONE || spell.shape() == SpellDef.Shape.LINE || spell.shape() == SpellDef.Shape.NOVA;
         if (onlyAfflicts && atOnce && reached(new Cast(player, c.sheet(), spell, c.slot(), c.now(), c.bends(), null, at)).isEmpty()) throw new Power.Refused("Nobody there for " + spell.name() + ".");
+        Scripts.checkSpell(new Cast(player, c.sheet(), spell, c.slot(), c.now(), c.bends(), target, at));
         return new Aim(target, at);
+    }
+
+    /** Why the spell would do nothing right now, or null. */
+    public static String whyNot(ServerPlayer player, CharacterSheet sheet, SpellDef spell) {
+        try {
+            aim(new Cast(player, sheet, spell, spell.level(), player.level().getGameTime(), Set.of(), null, null));
+            return null;
+        } catch (Power.Refused r) {
+            return r.getMessage();
+        }
     }
 
     private static String launch(Cast c) {
         SpellDef spell = c.spell();
         boolean harms = spell.shape() == SpellDef.Shape.BOLT || spell.dealsDamage() && spell.shape() != SpellDef.Shape.SMITE && spell.shape() != SpellDef.Shape.SELF;
         if (harms && !c.bent("subtle_spell")) Buffs.revealBy(c.caster(), c.sheet());
-        Fx.sound(c.caster(), spell.shape() == SpellDef.Shape.TELEPORT ? "teleport" : spell.shape() == SpellDef.Shape.SUMMON ? "summon" : "cast_" + c.look().id());
+        Fx.sound(c.caster(), spell.shape() == SpellDef.Shape.TELEPORT ? "teleport" : spell.shape() == SpellDef.Shape.SUMMON ? "summon" : c.look().castSound());
+        Fx.cast(c.caster(), hand(c.caster()), c.look(), spell.isCantrip() ? 0 : c.slot());
         String result = perform(c);
         TtrpgApi.SpellAction action = TtrpgApi.spellAction(spell.action());
-        if (action == null) return result;
-        String more = action.cast(c.caster(), c.sheet(), spell, c.slot(), c.target(), c.at());
-        return more == null || more.isEmpty() ? result : result.isEmpty() ? more : result + ", " + more;
+        String more = action == null ? "" : action.cast(c.caster(), c.sheet(), spell, c.slot(), c.target(), c.at());
+        String told = Scripts.fireSpell("spell", c, c.target(), 0);
+        return Stream.of(result, more == null ? "" : more, told).filter(t -> !t.isEmpty()).collect(Collectors.joining(", "));
     }
 
     private static boolean refuse(ServerPlayer player, String why) {
@@ -286,24 +303,25 @@ public final class SpellCastingEngine {
         Vec3 look = p.getLookAngle();
         return switch (s.shape()) {
             case BOLT -> bolt(c);
-            case BURST -> s.icon().equals("delayed_blast_fireball") ? SpellEffects.bead(c) : burst(c, 0);
+            case BURST -> s.shortId().equals("delayed_blast_fireball") ? SpellEffects.bead(c) : burst(c, 0);
             case CONE -> {
                 Fx.cone(p.level(), hand(p), look, s.radius(), c.look());
                 yield area(c, reached(c), eye);
             }
             case LINE -> {
                 double length = length(c);
-                Fx.beam(p.level(), hand(p), eye.add(look.scale(length)), c.look());
-                Fx.sound(p, "hit_" + c.look().id());
+                if (s.shortId().equals("gust_of_wind")) Fx.gust(p.level(), hand(p), eye.add(look.scale(length)), c.look());
+                else Fx.beam(p.level(), hand(p), eye.add(look.scale(length)), c.look());
+                Fx.sound(p, c.look().hitSound());
                 yield area(c, reached(c), eye);
             }
             case NOVA -> {
                 Fx.ring(p.level(), p.position(), s.radius(), c.look());
-                String model = SpellEffects.model(s);
+                String model = s.model();
                 if (!model.isEmpty()) Fx.rise(p.level(), p.position(), s.radius(), c.look(), model, 14);
                 yield area(c, reached(c), p.position());
             }
-            case ZONE, AURA -> s.icon().equals("glyph_of_warding") || s.icon().equals("symbol") ? trap(c) : zone(c);
+            case ZONE, AURA -> s.has(SpellDef.Trait.TRAP) ? trap(c) : zone(c);
             case HEAL -> {
                 int healed = SpellEffects.heal(c, c.target());
                 LivingEntity second = c.bent("twinned_spell") ? second(c) : null;
@@ -334,7 +352,7 @@ public final class SpellCastingEngine {
             case SELF -> SpellEffects.self(c);
             case SMITE -> {
                 Fx.on(p, c.look());
-                c.sheet().setBuff("smite:" + s.icon(), c.now() + c.duration(), c.slot(), s.concentration() ? p.getUUID() : null);
+                c.sheet().setBuff("smite:" + s.shortId(), c.now() + c.duration(), c.slot(), s.concentration() ? p.getUUID() : null);
                 yield "ready for your next weapon hit";
             }
             case TELEPORT -> {
@@ -381,14 +399,24 @@ public final class SpellCastingEngine {
     static String burst(Cast c, int more) {
         ServerPlayer p = c.caster();
         SpellDef s = c.spell();
-        String model = SpellEffects.model(s);
-        if (model.equals("meteor") || model.equals("hail")) Fx.fall(p.level(), c.at(), s.radius(), c.look(), model, model.equals("hail") ? 14 : 7);
-        else {
-            if (s.dealsDamage()) Fx.bolt(p.level(), hand(p), c.at(), c.look(), model);
-            if (s.icon().equals("flame_strike")) Fx.column(p.level(), c.at(), s.radius(), Look.FIRE);
+        String model = s.model();
+        if (s.has(SpellDef.Trait.EXPLODES)) {
+            if (s.shortId().equals("flame_strike")) Fx.column(p.level(), c.at(), s.radius(), Look.FIRE);
+            else Fx.missile(p.level(), hand(p), c.at(), c.look(), model);
+            Fx.blast(p.level(), c.at().add(0, 0.5, 0), s.radius(), c.look());
+            return area(c, reached(c), c.at(), more);
         }
+        if (model.equals("meteor")) {
+            Fx.fall(p.level(), c.at(), s.radius(), c.look(), model, 7); // each of them explodes where it lands
+            return area(c, reached(c), c.at(), more);
+        }
+        if (model.equals("hail")) {
+            Fx.fall(p.level(), c.at(), s.radius(), c.look(), model, 14);
+            return area(c, reached(c), c.at(), more);
+        }
+        if (s.dealsDamage()) Fx.bolt(p.level(), hand(p), c.at(), c.look(), model);
         Fx.burst(p.level(), c.at().add(0, 0.5, 0), s.radius(), c.look());
-        Fx.sound(p.level(), c.at(), "hit_" + c.look().id());
+        Fx.sound(p.level(), c.at(), c.look().hitSound());
         return area(c, reached(c), c.at(), more);
     }
 
@@ -408,24 +436,33 @@ public final class SpellCastingEngine {
 
     private static List<LivingEntity> around(Cast c, Vec3 center, double radius, Predicate<LivingEntity> also) {
         boolean spare = c.bent("careful_spell") || c.sheet().build().has("sculpt_spells");
-        boolean chooses = spare || CHOOSES.contains(c.spell().icon());
+        boolean chooses = spare || c.spell().has(SpellDef.Trait.SPARES_BYSTANDERS);
         return c.caster().level().getEntitiesOfClass(LivingEntity.class, new AABB(center, center).inflate(radius), e -> Harm.canHarm(c.caster(), e)
                 && !(spare && Harm.isFriendly(e)) && !(chooses && Harm.isBystander(c.caster(), e)) && e.getBoundingBox().distanceToSqr(center) <= radius * radius && also.test(e));
     }
 
-    private static final Set<String> RAYS = Set.of("ray_of_frost", "scorching_ray", "ray_of_sickness", "ray_of_enfeeblement", "disintegrate", "chain_lightning", "finger_of_death", "eldritch_blast");
-
-    /** The spell on its way from the caster's hand. */
-    private static void fly(Cast c, Vec3 to) {
-        if (RAYS.contains(c.spell().icon())) Fx.beam(c.caster().level(), hand(c.caster()), to, c.look());
-        else if (c.caster().getEyePosition().distanceTo(to) > 3) Fx.bolt(c.caster().level(), hand(c.caster()), to, c.look(), SpellEffects.model(c.spell()));
+    /** The spell on its way from the caster's hand. @param target may be null */
+    private static void fly(Cast c, Vec3 to, LivingEntity target) {
+        if (c.spell().has(SpellDef.Trait.APPEARS)) return;
+        if (target != null && !c.spell().dealsDamage() && !c.spell().has(SpellDef.Trait.RAY)) {
+            Fx.ribbon(hand(c.caster()), target, c.look());
+            return;
+        }
+        if (c.spell().has(SpellDef.Trait.RAY)) Fx.beam(c.caster().level(), hand(c.caster()), to, c.look());
+        else if (c.caster().getEyePosition().distanceTo(to) > 3) Fx.bolt(c.caster().level(), hand(c.caster()), to, c.look(), c.spell().model());
     }
 
     private static String bolt(Cast c) {
+        if (c.spell().shortId().equals("eldritch_blast")) {
+            // Something from beyond answers: death first, then a whisper in the mind
+            Vec3 at = c.target() == null ? c.at() : c.target().getBoundingBox().getCenter();
+            Fx.echo(c.caster().level(), at, Look.NECROTIC.hitSound(), 5);
+            Fx.echo(c.caster().level(), at, Look.PSYCHIC.hitSound(), 9);
+        }
         if (c.target() == null) {
-            fly(c, c.at());
+            fly(c, c.at(), null);
             Fx.burst(c.caster().level(), c.at(), 0.8, c.look());
-            Fx.sound(c.caster().level(), c.at(), "hit_" + c.look().id());
+            Fx.sound(c.caster().level(), c.at(), c.look().hitSound());
             return "hits nobody";
         }
         List<LivingEntity> targets = new ArrayList<>(List.of(c.target()));
@@ -433,13 +470,13 @@ public final class SpellCastingEngine {
         StringBuilder out = new StringBuilder();
         for (LivingEntity t : targets) {
             Vec3 middle = t.getBoundingBox().getCenter();
-            fly(c, middle);
-            if (c.spell().icon().equals("guiding_bolt") || c.spell().icon().equals("sacred_flame")) Fx.column(t.level(), t.position(), 0.8, Look.HOLY);
-            Fx.burst(t.level(), middle, c.spell().dealsDamage() ? 1.0 : 0.8, c.look());
-            Fx.sound(t, "hit_" + c.look().id());
+            fly(c, middle, t);
+            if (c.spell().shortId().equals("guiding_bolt") || c.spell().shortId().equals("sacred_flame")) Fx.column(t.level(), t.position(), 0.8, Look.HOLY);
+            Fx.burst(t.level(), middle, c.spell().dealsDamage() ? 1 + c.slot() * 0.07 : 0.8, c.look());
+            Fx.sound(t, c.look().hitSound());
             out.append(out.isEmpty() ? "" : "; ").append(strike(c, t, c.spell().dealsDamage() ? c.damage() : 0));
         }
-        if (c.spell().icon().equals("chain_lightning")) {
+        if (c.spell().shortId().equals("chain_lightning")) {
             List<LivingEntity> hit = new ArrayList<>(targets);
             for (int i = 0; i < 3 + c.upcast(); i++) {
                 LivingEntity next = nearest(c, c.target(), 9, hit).orElse(null);
@@ -501,7 +538,7 @@ public final class SpellCastingEngine {
 
     private static boolean afflict(Cast c, LivingEntity t) {
         Condition cond = c.spell().condition();
-        if (!Conditions.apply(t, cond, c.conditionTicks(), c.caster())) return false;
+        if (!Conditions.apply(t, cond, c.conditionTicks(), c.caster(), c.look())) return false;
         if (c.spell().concentration()) Concentration.onEnd(c.caster(), () -> Conditions.end(t, cond));
         return true;
     }
@@ -565,11 +602,11 @@ public final class SpellCastingEngine {
 
     private static boolean moveArea(ServerPlayer player, CharacterSheet sheet, SpellDef spell, long now) {
         Moving area = MOVING.get(player.getUUID());
-        if (!sheet.tryUse("move:" + spell.icon(), now, Turns.action())) return refuse(player, spell.name() + " can't move again yet.");
+        if (!sheet.tryUse("move:" + spell.shortId(), now, Turns.action())) return refuse(player, spell.name() + " can't move again yet.");
         Vec3 to = lookedAt(player, area.cast.range(), true);
-        if (!area.pulse.moveTo(to, left -> Fx.zone(player.level(), to, spell.radius(), left, area.cast.look(), SpellEffects.model(spell)))) return refuse(player, spell.name() + " is too far away.");
+        if (!area.pulse.moveTo(to, left -> Fx.zone(player.level(), to, spell.radius(), left, area.cast.look(), spell.model()))) return refuse(player, spell.name() + " is too far away.");
         area.center[0] = to;
-        Fx.sound(player, "cast_" + area.cast.look().id());
+        Fx.sound(player, area.cast.look().castSound());
         return true;
     }
 
@@ -578,9 +615,9 @@ public final class SpellCastingEngine {
         ServerPlayer p = c.caster();
         SpellDef s = c.spell();
         boolean moves = s.shape() == SpellDef.Shape.AURA;
-        String model = SpellEffects.model(s);
+        String model = s.model();
         int fx = moves ? Fx.orbit(p, s.radius() * 0.6, c.duration(), c.look(), model, 5) : Fx.zone(p.level(), c.at(), s.radius(), c.duration(), c.look(), model);
-        boolean guardian = s.icon().equals("guardian_of_faith");
+        boolean guardian = s.shortId().equals("guardian_of_faith");
         int[] budget = {guardian ? 60 : Integer.MAX_VALUE};
         boolean[] first = {true};
         Vec3[] spot = {c.at()};
@@ -588,25 +625,25 @@ public final class SpellCastingEngine {
             Vec3 center = moves ? p.position() : spot[0];
             boolean any = false;
             for (LivingEntity t : around(c, center, s.radius(), e -> Harm.isFoe(p, e) || e instanceof Player other && (!moves || Harm.isRival(p, other)))) {
-                if (!soloHit(t, s.icon())) continue;
+                if (!soloHit(t, s.shortId())) continue;
                 boolean strong = s.save() != null && Saves.resists(t, s.save(), c.dc(), c.bent("heightened_spell"));
-                if (moves || s.icon().equals("spike_growth") || s.icon().equals("wall_of_ice")) t.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 50, 1), p);
-                if (!strong && s.condition() != null) Conditions.apply(t, s.condition(), s.conditionTicks(), p);
+                if (moves || s.has(SpellDef.Trait.SLOWS)) t.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 50, 1), p);
+                if (!strong && s.condition() != null) Conditions.apply(t, s.condition(), s.conditionTicks(), p, c.look());
                 if (!strong) SpellEffects.onAreaHit(c, t, center);
                 if (!s.dealsDamage() || strong && !s.half()) continue;
-                float dealt = (c.damage() + (first[0] && s.icon().equals("wall_of_ice") ? c.damage() : 0)) * (strong ? 0.5f : 1.0f);
+                float dealt = (c.damage() + (first[0] && s.shortId().equals("wall_of_ice") ? c.damage() : 0)) * (strong ? 0.5f : 1.0f);
                 Harm.deal(p, t, dealt, c.type(t));
                 Fx.on(t, c.look());
                 budget[0] -= Math.round(dealt);
                 any = true;
             }
             first[0] = false;
-            if (any) Fx.sound(p.level(), center, "hit_" + c.look().id());
+            if (any) Fx.sound(p.level(), center, c.look().hitSound());
             return budget[0] > 0;
         });
         if (moves) pulse.follows(left -> Fx.orbit(p, s.radius() * 0.6, left, c.look(), model, 5));
         if (s.concentration()) Concentration.onEnd(p, pulse::stop);
-        if (MOVES.contains(s.icon())) {
+        if (s.has(SpellDef.Trait.MOVABLE)) {
             MOVING.put(p.getUUID(), new Moving(pulse, spot, c));
             Concentration.onEnd(p, () -> MOVING.remove(p.getUUID()));
         }

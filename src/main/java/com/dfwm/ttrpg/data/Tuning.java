@@ -17,12 +17,12 @@ public final class Tuning {
     public static final String KIND = "numbers";
 
     /** Null where no file says anything. */
-    private record Entry(Boolean off, Double seconds, Double waiting, Integer moreUses, Integer shortRest, Double strength) {
-        static final Entry NONE = new Entry(null, null, null, null, null, null);
+    private record Entry(Boolean off, Double seconds, Double waiting, Integer moreUses, Integer shortRest, Double strength, Integer returnSeconds) {
+        static final Entry NONE = new Entry(null, null, null, null, null, null, null);
 
         Entry over(Entry old) {
             return new Entry(off != null ? off : old.off, seconds != null ? seconds : old.seconds, waiting != null ? waiting : old.waiting, moreUses != null ? moreUses : old.moreUses,
-                    shortRest != null ? shortRest : old.shortRest, strength != null ? strength : old.strength);
+                    shortRest != null ? shortRest : old.shortRest, strength != null ? strength : old.strength, returnSeconds != null ? returnSeconds : old.returnSeconds);
         }
     }
 
@@ -50,7 +50,8 @@ public final class Tuning {
 
     private static Entry entry(JsonObject o) {
         return new Entry(o.has("off") ? (Boolean) GsonHelper.getAsBoolean(o, "off") : null, decimal(o, "seconds", 72000), decimal(o, "wait_seconds", 72000), o.has("more_uses") ? (Integer) Json.number(o, "more_uses", 0, -100, 100) : null,
-                o.has("uses_per_short_rest") ? (Integer) Json.number(o, "uses_per_short_rest", 0, 0, 1000) : null, decimal(o, "strength", 100));
+                o.has("uses_per_short_rest") ? (Integer) Json.number(o, "uses_per_short_rest", 0, 0, 1000) : null, decimal(o, "strength", 100),
+                o.has("return_seconds") ? (Integer) Json.number(o, "return_seconds", 0, 1, 72000) : null);
     }
 
     private static Double decimal(JsonObject o, String field, double max) {
@@ -112,6 +113,11 @@ public final class Tuning {
     public static int shortRest(String feature, int usual) {
         Integer n = of(feature).shortRest;
         return n == null ? usual : n;
+    }
+
+    /** Until one use is back where cooldowns replace rests, or null when the settings decide. */
+    public static Integer returnSeconds(String feature) {
+        return of(feature).returnSeconds;
     }
 
     /** What 1.0 of its dice and bonuses is worth. */

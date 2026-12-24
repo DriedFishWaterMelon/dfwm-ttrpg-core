@@ -7,6 +7,7 @@ import com.dfwm.ttrpg.rules.Amount;
 import com.dfwm.ttrpg.rules.Condition;
 import com.dfwm.ttrpg.rules.DamageType;
 import com.dfwm.ttrpg.rules.Skill;
+import com.dfwm.ttrpg.script.Scripts;
 import com.dfwm.ttrpg.sheet.CharacterSheet;
 import com.dfwm.ttrpg.spell.SpellCastingEngine;
 import com.dfwm.ttrpg.spell.SpellDef;
@@ -33,10 +34,12 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiPredicate;
+import java.util.function.ToIntFunction;
 
 /** The kinds of effect a file can give to a feature. Each is described with an example in docs/addons.md. */
 public final class Perks {
@@ -72,6 +75,63 @@ public final class Perks {
                 @Override
                 public Set<Skill> skills() {
                     return skills;
+                }
+            };
+        });
+        KINDS.put("expertise", (o, s) -> {
+            Set<Skill> skills = EnumSet.copyOf(needed(Json.list(Skill.class, o, "skills"), "skills"));
+            return new Perk() {
+                @Override
+                public Set<Skill> expertise() {
+                    return skills;
+                }
+            };
+        });
+        KINDS.put("saves", (o, s) -> {
+            Set<Ability> saves = EnumSet.copyOf(needed(Json.list(Ability.class, o, "saves"), "saves"));
+            return new Perk() {
+                @Override
+                public Set<Ability> saves() {
+                    return saves;
+                }
+            };
+        });
+        KINDS.put("armor_training", (o, s) -> {
+            CharacterClass.Armor armor = Json.oneOf(CharacterClass.Armor.class, GsonHelper.getAsString(o, "armor", "none"), "armor");
+            boolean shields = GsonHelper.getAsBoolean(o, "shields", false);
+            return new Perk() {
+                @Override
+                public CharacterClass.Armor armor() {
+                    return armor;
+                }
+
+                @Override
+                public boolean shields() {
+                    return shields;
+                }
+            };
+        });
+        KINDS.put("steady_concentration", (o, s) -> new Perk() {
+            @Override
+            public boolean steady() {
+                return true;
+            }
+        });
+        KINDS.put("spell_range", (o, s) -> {
+            int blocks = Json.number(o, "blocks", 9, 1, 60);
+            return new Perk() {
+                @Override
+                public int spellRange() {
+                    return blocks;
+                }
+            };
+        });
+        KINDS.put("masteries", (o, s) -> {
+            int count = Json.number(o, "count", 1, 1, 5);
+            return new Perk() {
+                @Override
+                public int masteries() {
+                    return count;
                 }
             };
         });
@@ -186,6 +246,10 @@ public final class Perks {
         });
         KINDS.put("power", Perks::power);
         KINDS.put("choice", Perks::choice);
+        KINDS.put("points", (o, s) -> {
+            points(o, s, GsonHelper.getAsString(o, "id"));
+            return new Perk() {};
+        });
     }
 
     /** @param type with a namespace, such as example:lifesteal */
@@ -310,30 +374,58 @@ public final class Perks {
     /** What code of an addon does when its power is used, by name. */
     static final Map<String, Power.Act> ACTIONS = new ConcurrentHashMap<>();
 
+    /** The action of a power that a script does. */
+    private static final String SCRIPT = "script";
+
+    /** Uses with a name of their own, that powers and scripts can spend. */
+    private static Pool points(JsonObject o, Source source, String id) {
+        ToIntFunction<CharacterBuild> max;
+        if (o.has("uses") && o.get("uses").isJsonObject()) {
+            NavigableMap<Integer, Integer> byLevel = byLevel(GsonHelper.getAsJsonObject(o, "uses"), 1000);
+            max = b -> upTo(byLevel, b.level);
+        } else {
+            Amount uses = amount(o, "uses", "1");
+            max = b -> Math.max(1, uses.steady(b::value));
+        }
+        String back = GsonHelper.getAsString(o, "returns", "long_rest");
+        int onShort = switch (back) {
+            case "long_rest" -> 0;
+            case "one_per_short_rest" -> 1;
+            case "short_rest" -> Pool.ALL;
+            default -> throw new JsonParseException("\"returns\" must be long_rest, short_rest or one_per_short_rest");
+        };
+        return source.draft.add(new Pool(source.draft.kind, id, onShort, b -> b.has(source.feature) ? max.applyAsInt(b) : 0));
+    }
+
+    /** Written like {"3": 4, "7": 5}: 4 from level 3 and 5 from level 7 on. */
+    private static NavigableMap<Integer, Integer> byLevel(JsonObject o, int most) {
+        NavigableMap<Integer, Integer> out = new TreeMap<>();
+        for (String level : o.keySet()) out.put(Integer.parseInt(level), Json.number(o, level, 0, 0, most));
+        return out;
+    }
+
+    private static int upTo(NavigableMap<Integer, Integer> byLevel, int level) {
+        var now = byLevel.floorEntry(level);
+        return now == null ? 0 : now.getValue();
+    }
+
     private static Perk power(JsonObject o, Source source) {
         String id = GsonHelper.getAsString(o, "id", source.key());
         String name = GsonHelper.getAsString(o, "name", source.name);
         String icon = GsonHelper.getAsString(o, "icon", source.icon);
         int cost = Json.number(o, "cost", 1, 0, 1000);
         int wait = Json.number(o, "wait_seconds", 0, 0, 72000) * 20;
+        String action = GsonHelper.getAsString(o, "action", "");
+        boolean flips = GsonHelper.getAsBoolean(o, "switch", false);
         Pool pool = null;
         if (o.has("shares")) { // with another power, ours included
             String shared = GsonHelper.getAsString(o, "shares");
             pool = source.draft.pool(shared);
         } else if (o.has("uses")) {
-            Amount uses = amount(o, "uses", "1");
-            String back = GsonHelper.getAsString(o, "returns", "long_rest");
-            int onShort = switch (back) {
-                case "long_rest" -> 0;
-                case "one_per_short_rest" -> 1;
-                case "short_rest" -> Pool.ALL;
-                default -> throw new JsonParseException("\"returns\" must be long_rest, short_rest or one_per_short_rest");
-            };
-            pool = source.draft.add(new Pool(id, onShort, b -> b.has(source.feature) ? Math.max(1, uses.steady(b::value)) : 0));
-        } else if (wait == 0) throw new JsonParseException("The power \"" + id + "\" needs \"uses\", \"shares\" or \"wait_seconds\"");
+            pool = points(o, source, id);
+        } else if (wait == 0 && !flips && !action.equals(SCRIPT)) throw new JsonParseException("The power \"" + id + "\" needs \"uses\", \"shares\" or \"wait_seconds\"");
 
-        String action = GsonHelper.getAsString(o, "action", "");
-        if (!action.isEmpty() && !ACTIONS.containsKey(action)) throw new JsonParseException("No addon brings the action \"" + action + "\"");
+        if (!action.isEmpty() && !action.equals(SCRIPT) && !ACTIONS.containsKey(action)) throw new JsonParseException("No addon brings the action \"" + action + "\"");
         SpellDef cast = o.has("cast") ? source.draft.add(SpellDef.read(Content.within(source.draft.namespace, "power_" + id), withDefaults(GsonHelper.getAsJsonObject(o, "cast"), name, icon), null)) : null;
         int slot = Json.number(o, "slot_level", cast == null ? 1 : Math.max(1, cast.level()), 1, 9);
         Amount heal = amount(o, "heal", "0");
@@ -342,12 +434,14 @@ public final class Perks {
         int runs = Json.number(o, "seconds", 0, 0, 7200) * 20;
         Look look = Look.byId(GsonHelper.getAsString(o, "look", "force"));
 
-        Power power = new Power(id, icon, source.feature, 1, pool, pool == null ? 0 : cost, name, GsonHelper.getAsString(o, "description", source.description), GsonHelper.getAsString(o, "group", ""), (p, s) -> {
+        Power power = new Power(id, icon, source.feature, 1, pool, pool == null ? 0 : cost, name, GsonHelper.getAsString(o, "description", source.description), GsonHelper.getAsString(o, "group", ""), flips ? id : null, (p, s) -> {
+            if (flips) return s.flip(id) ? "on" : "off";
             long now = p.level().getGameTime();
             if (!s.isReady("file:power:" + id, now, wait)) throw new Power.Refused(name + " is not ready yet.");
             String told = "";
             if (cast != null) told = SpellCastingEngine.castFree(p, s, cast, slot);
-            if (!action.isEmpty()) told = ACTIONS.get(action).use(p, s);
+            if (action.equals(SCRIPT)) told = Scripts.firePower(id, p, s);
+            else if (!action.isEmpty()) told = ACTIONS.get(action).use(p, s);
             int healed = heal.roll(s::value);
             if (healed > 0) {
                 p.heal(healed);
@@ -357,7 +451,7 @@ public final class Perks {
             if (more > 0) TempHp.give(p, more);
             for (Potion potion : potions) potion.give(p, p);
             if (runs > 0) s.setBuff(id, now + runs);
-            if (cast == null) {
+            if (cast == null && !action.equals(SCRIPT)) {
                 Fx.on(p, look);
                 Fx.sound(p, "surge");
             }
@@ -387,16 +481,19 @@ public final class Perks {
     static final class ChoicePerk extends Perk {
         final String id;
         private final Choice choice;
+        private final NavigableMap<Integer, Integer> counts;
         private final Map<String, List<Perk>> answers;
 
-        private ChoicePerk(String id, Choice choice, Map<String, List<Perk>> answers) {
+        /** @param counts how many picks from which level on */
+        private ChoicePerk(String id, Choice choice, NavigableMap<Integer, Integer> counts, Map<String, List<Perk>> answers) {
             this.id = id;
             this.choice = choice;
+            this.counts = counts;
             this.answers = answers;
         }
 
-        Choice choice() {
-            return choice;
+        Choice choice(int level) {
+            return new Choice(choice.id(), choice.title(), choice.help(), upTo(counts, level), choice.maxEach(), choice.redoable(), choice.options());
         }
 
         List<Perk> chosen(List<String> picks) {
@@ -422,9 +519,10 @@ public final class Perks {
             }
             answers.put(key, perks);
         }
-        int count = Json.number(o, "count", 1, 1, options.size());
-        Choice asked = new Choice(id, source.name + ": " + GsonHelper.getAsString(o, "title", "your choice"), GsonHelper.getAsString(o, "help", source.description), count, 1,
+        NavigableMap<Integer, Integer> counts = o.has("count") && o.get("count").isJsonObject() ? byLevel(GsonHelper.getAsJsonObject(o, "count"), options.size())
+                : new TreeMap<>(Map.of(1, Json.number(o, "count", 1, 1, options.size())));
+        Choice asked = new Choice(id, source.name + ": " + GsonHelper.getAsString(o, "title", "your choice"), GsonHelper.getAsString(o, "help", source.description), 1, 1,
                 GsonHelper.getAsBoolean(o, "can_change", false), List.copyOf(options));
-        return new ChoicePerk(id, asked, answers);
+        return new ChoicePerk(id, asked, counts, answers);
     }
 }

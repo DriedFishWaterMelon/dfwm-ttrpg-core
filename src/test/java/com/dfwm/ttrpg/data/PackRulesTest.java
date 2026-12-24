@@ -52,7 +52,7 @@ class PackRulesTest {
 
     @Test
     void withoutChangesTheAdaptedRulesAreInUse() {
-        assertEquals(TtrpgConfig.Closeness.ADAPTED, TtrpgConfig.current());
-        for (TtrpgConfig.Rule<?> r : TtrpgConfig.rules()) assertEquals(r.in(TtrpgConfig.Closeness.ADAPTED), r.get(), r.name());
+        assertEquals(TtrpgConfig.GameMode.ADAPTED, TtrpgConfig.current());
+        for (TtrpgConfig.Rule<?> r : TtrpgConfig.rules()) assertEquals(r.in(TtrpgConfig.GameMode.ADAPTED), r.get(), r.name());
     }
 }

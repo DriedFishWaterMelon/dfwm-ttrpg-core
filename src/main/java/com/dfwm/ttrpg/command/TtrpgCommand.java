@@ -5,6 +5,7 @@ import com.dfwm.ttrpg.config.TtrpgConfig;
 import com.dfwm.ttrpg.data.CharacterClass;
 import com.dfwm.ttrpg.data.Content;
 import com.dfwm.ttrpg.data.OriginFeat;
+import com.dfwm.ttrpg.network.ChangeRulesC2SPacket;
 import com.dfwm.ttrpg.network.ModNetwork;
 import com.dfwm.ttrpg.rules.Ability;
 import com.dfwm.ttrpg.rules.DiceEngine;
@@ -68,7 +69,7 @@ public final class TtrpgCommand {
                                 if (isMissing(ctx.getSource(), sheet)) return;
                                 try {
                                     Skill skill = Skill.fromId(target);
-                                    DiceEngine.D20Result res = PlayerRolls.skill(sheet, skill, sp.level().getGameTime(), RNG);
+                                    DiceEngine.D20Result res = PlayerRolls.skill(sp, sheet, skill, sp.level().getGameTime(), RNG);
                                     String msg = res.format(skill.getDisplayName() + " Check", null);
                                     ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
                                 } catch (IllegalArgumentException e) {
@@ -96,7 +97,7 @@ public final class TtrpgCommand {
                         }))
                         .then(Commands.literal("long").requires(src -> src.hasPermission(2)).executes(ctx -> {
                             ServerPlayer sp = ctx.getSource().getPlayerOrException();
-                            PlayerSheetCapability.get(sp).filter(s -> !isMissing(ctx.getSource(), s)).ifPresent(sheet -> RestEngine.finishLongRest(sp, sheet));
+                            PlayerSheetCapability.get(sp).filter(s -> !isMissing(ctx.getSource(), s)).ifPresent(sheet -> RestEngine.finishLongRest(sp, sheet, all -> true));
                             return 1;
                         })))
                 .then(Commands.literal("level").requires(src -> src.hasPermission(2)).executes(ctx -> {
@@ -121,14 +122,14 @@ public final class TtrpgCommand {
                     ctx.getSource().sendFailure(Component.literal("Nobody is asking you anything right now."));
                     return 0;
                 }))
-                .then(Commands.literal("rules").requires(src -> src.hasPermission(2))
+                .then(Commands.literal("gamemode").requires(src -> src.hasPermission(2))
                         .executes(ctx -> {
-                            ctx.getSource().sendSuccess(() -> Component.literal("Rules in use: " + TtrpgConfig.title(TtrpgConfig.current()) + "."), false);
+                            ctx.getSource().sendSuccess(() -> Component.literal("Game mode: " + TtrpgConfig.title(TtrpgConfig.current()) + "."), false);
                             return 1;
                         })
-                        .then(Commands.literal("original").executes(ctx -> useRules(ctx.getSource(), TtrpgConfig.Closeness.ORIGINAL)))
-                        .then(Commands.literal("adapted").executes(ctx -> useRules(ctx.getSource(), TtrpgConfig.Closeness.ADAPTED)))
-                        .then(Commands.literal("light").executes(ctx -> useRules(ctx.getSource(), TtrpgConfig.Closeness.LIGHT))))
+                        .then(Commands.literal("balanced").requires(ChangeRulesC2SPacket::isAllowed).executes(ctx -> play(ctx.getSource(), TtrpgConfig.GameMode.BALANCED)))
+                        .then(Commands.literal("adapted").requires(ChangeRulesC2SPacket::isAllowed).executes(ctx -> play(ctx.getSource(), TtrpgConfig.GameMode.ADAPTED)))
+                        .then(Commands.literal("original").requires(ChangeRulesC2SPacket::isAllowed).executes(ctx -> play(ctx.getSource(), TtrpgConfig.GameMode.ORIGINAL))))
                 .then(Commands.literal("inspect").requires(src -> src.hasPermission(2)).executes(ctx -> {
                     Inspect.look(ctx.getSource().getPlayerOrException()).forEach(line -> ctx.getSource().sendSuccess(() -> line, false));
                     return 1;
@@ -150,10 +151,10 @@ public final class TtrpgCommand {
         return !sheet.isCreated();
     }
 
-    private static int useRules(CommandSourceStack from, TtrpgConfig.Closeness set) {
-        int changed = TtrpgConfig.use(set);
-        from.sendSuccess(() -> Component.literal("The rules are now: " + TtrpgConfig.title(set) + ". " + changed + (changed == 1 ? " setting was" : " settings were") + " changed. Players who are online see the new numbers in their windows after they join again."), true);
-        for (ServerPlayer p : from.getServer().getPlayerList().getPlayers()) PlayerSheetCapability.get(p).ifPresent(s -> PlayerAttributeSync.applyAll(p, s));
+    private static int play(CommandSourceStack from, TtrpgConfig.GameMode mode) {
+        int changed = TtrpgConfig.use(mode);
+        ChangeRulesC2SPacket.spread(from.getServer());
+        from.sendSuccess(() -> Component.literal("The game mode is now: " + TtrpgConfig.title(mode) + ". " + changed + (changed == 1 ? " setting was" : " settings were") + " changed."), true);
         return 1;
     }
 

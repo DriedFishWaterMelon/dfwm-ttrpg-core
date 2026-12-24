@@ -52,6 +52,60 @@ class ContentTest {
         return b;
     }
 
+    /** What the wheel says about a spell is what it rolls. */
+    @Test
+    void aStrongerSlotShowsItsDice() {
+        assertEquals("5d6", dice("burning_hands", 3, 1));
+        assertEquals("3d6", dice("burning_hands", 1, 20));
+        assertEquals("8d6", dice("scorching_ray", 3, 1));
+        assertEquals("4d10", dice("fire_bolt", 0, 17));
+        assertEquals("1d10", dice("fire_bolt", 0, 4));
+        assertEquals("5d4", dice("magic_missile", 3, 1));
+        assertTrue(text("magic_missile", 3, 1).startsWith("5 darts that never miss, 5d4 + 5 damage"));
+        assertTrue(text("ice_storm", 6, 1).contains("2d10 + 6d6"));
+        assertTrue(text("heal", 7, 1).contains("80 hit points"));
+        assertEquals(text("shield", 1, 1), text("shield", 9, 20));
+    }
+
+    private static String text(String spell, int slot, int level) {
+        return com.dfwm.ttrpg.spell.SpellRegistry.get("dfwm_ttrpg:" + spell).description(slot, level);
+    }
+
+    private static String dice(String spell, int slot, int level) {
+        var m = java.util.regex.Pattern.compile("\\d+d\\d+").matcher(text(spell, slot, level));
+        return m.find() ? m.group() : "";
+    }
+
+    private static final String RIDER = """
+            {"name": "Rider", "kind": "general", "abilities": ["str", "dex"], "needs": {"score": ["str"], "armor": "light"}, "effects": [
+              {"type": "saves", "saves": "int"}, {"type": "armor_training", "armor": "heavy", "shields": true}, {"type": "expertise", "skills": ["arcana", "stealth"]}]}""";
+
+    @Test
+    void aFeatCanStandInForAbilityBonuses() {
+        Content.loadWith(Map.of("feats", Map.of("test:rider", RIDER, "test:duel", "{\"name\": \"Duel\", \"kind\": \"fighting_style\"}")));
+        assertEquals(List.of(), Content.problems());
+        CharacterBuild weak = character("fighter", "dfwm_ttrpg:elf", 4);
+        weak.scores = new int[] {8, 14, 14, 10, 10, 10};
+        assertNull(Choices.find(weak, "level4.feat"), "strength 8 is not enough");
+        CharacterBuild b = character("rogue", "dfwm_ttrpg:elf", 4);
+        b.scores = new int[] {14, 14, 14, 10, 10, 10};
+        assertEquals(2, Choices.find(b, "level4.asi").count());
+        assertEquals(CharacterClass.Armor.LIGHT, b.armor());
+        b.setPicks("level4.feat", List.of("test:rider"));
+        Choice point = Choices.find(b, "level4.asi");
+        assertEquals(1, point.count());
+        assertEquals(2, point.options().size());
+        b.setPicks("level4.asi", List.of("STR"));
+        assertEquals(15, b.score(com.dfwm.ttrpg.rules.Ability.STR));
+        assertEquals(CharacterClass.Armor.HEAVY, b.armor());
+        assertTrue(b.usesShields());
+        assertTrue(b.has("test:rider"));
+        assertEquals(com.dfwm.ttrpg.rules.ProficiencyLevel.EXPERTISE, b.skill(Skill.ARCANA), "trained as a sage, so doubled");
+        assertEquals(com.dfwm.ttrpg.rules.ProficiencyLevel.PROFICIENT, b.skill(Skill.STEALTH));
+        assertNotNull(Choices.find(character("fighter", "dfwm_ttrpg:elf", 1), "class.style").option("test:duel"));
+        assertTrue(OriginFeat.values().stream().noneMatch(f -> f.name().startsWith("test:")), "only origin feats are offered at the start");
+    }
+
     @Test
     void ourOwnFilesHaveNoMistakes() {
         assertEquals(List.of(), Content.problems());
@@ -89,6 +143,32 @@ class ContentTest {
     }
 
     @Test
+    void theOnlySubclassIsStillAskedAndBeforeItsOwnQuestions() {
+        for (CharacterClass c : CharacterClass.values()) {
+            CharacterBuild b = character(c.id(), "dfwm_ttrpg:human", c.getSubclassLevel() - 1);
+            assertTrue(Choices.missing(b).stream().noneMatch(m -> m.id().equals("class.subclass")), c.name());
+            b.level++;
+            assertTrue(Choices.missing(b).stream().anyMatch(m -> m.id().equals("class.subclass")), c.name());
+        }
+        List<String> bard = Choices.missing(character("bard", "dfwm_ttrpg:human", 3)).stream().map(Choice::id).toList();
+        assertTrue(bard.contains("class.extra_skills") && bard.indexOf("class.subclass") < bard.indexOf("class.extra_skills"), bard.toString());
+    }
+
+    /** From before the only subclass was asked. */
+    @Test
+    void anOlderCharacterKeepsItsPicksUntilTheSubclassIsAnswered() {
+        CharacterBuild b = character("druid", "dfwm_ttrpg:human", 5);
+        b.setPicks("class.land", List.of("POLAR"));
+        CharacterSheet old = new CharacterSheet();
+        old.create(b);
+        CharacterSheet loaded = new CharacterSheet();
+        loaded.loadNbt(old.saveNbt());
+        assertEquals(List.of("POLAR"), loaded.build().picks("class.land"));
+        assertTrue(loaded.build().has("circle_spells"));
+        assertTrue(Choices.missing(loaded.build()).stream().anyMatch(m -> m.id().equals("class.subclass")));
+    }
+
+    @Test
     void aClassFromAnAddonCanBePlayed() {
         Content.loadWith(Map.of("classes", Map.of("test:witch", WITCH), "spells", Map.of("test:moon_dart", DART)));
         assertEquals(List.of(), Content.problems());
@@ -117,6 +197,18 @@ class ContentTest {
         assertTrue(Content.problems().stream().anyMatch(p -> p.contains("test/ttrpg/spells/broken.json") && p.contains("shape")));
         assertNotNull(SpellRegistry.get("test:moon_dart"));
         assertNull(SpellRegistry.get("test:broken"));
+    }
+
+    @Test
+    void aFileSaysHowASpellBehaves() {
+        String zone = "{\"name\": \"x\", \"shape\": \"zone\", \"concentration\": %s, \"model\": \"orb\", \"traits\": [\"movable\", \"slows\"]}";
+        Content.loadWith(Map.of("spells", Map.of("test:good", zone.formatted("true"), "test:bad", zone.formatted("false"), "dfwm_ttrpg:moonbeam", "{\"dice\": \"1d4\"}")));
+        assertEquals(1, Content.problems().size(), Content.problems().toString());
+        assertTrue(Content.problems().get(0).contains("movable"));
+        SpellDef good = SpellRegistry.get("test:good");
+        assertTrue(good.has(SpellDef.Trait.MOVABLE) && good.has(SpellDef.Trait.SLOWS) && !good.has(SpellDef.Trait.TRAP));
+        assertEquals("orb", good.model());
+        assertTrue(SpellRegistry.get("dfwm_ttrpg:moonbeam").has(SpellDef.Trait.MOVABLE), "a file that doesn't mention it leaves it alone");
     }
 
     @Test
@@ -159,6 +251,29 @@ class ContentTest {
         assertTrue(back.isCreated());
         assertEquals(4, back.getLevel());
         assertEquals("", back.missingContent());
+    }
+
+    /** Reads whole addons from folders on this computer: ADDONS=path/one;path/two */
+    @Test
+    void addonsOnThisComputerHaveNoMistakes() throws java.io.IOException {
+        String folders = System.getenv("ADDONS");
+        org.junit.jupiter.api.Assumptions.assumeTrue(folders != null);
+        Map<String, Map<String, String>> files = new java.util.TreeMap<>();
+        for (String folder : folders.split(";")) {
+            java.nio.file.Path data = java.nio.file.Path.of(folder, "data");
+            try (var all = java.nio.file.Files.walk(data)) {
+                for (java.nio.file.Path f : all.filter(f -> f.toString().endsWith(".json")).toList()) {
+                    java.nio.file.Path in = data.relativize(f); // namespace/ttrpg/kind/name.json
+                    if (in.getNameCount() != 4 || !in.getName(1).toString().equals("ttrpg")) continue;
+                    files.computeIfAbsent(in.getName(2).toString(), k -> new java.util.TreeMap<>()).put(in.getName(0) + ":" + in.getName(3).toString().replace(".json", ""), java.nio.file.Files.readString(f));
+                }
+            }
+        }
+        Content.loadWith(files);
+        assertEquals(List.of(), Content.problems());
+        for (String clazz : CharacterClass.values().stream().map(CharacterClass::id).toList()) {
+            for (String species : Content.species().keySet()) Choices.forBuild(character(clazz, species, 20));
+        }
     }
 
     @Test

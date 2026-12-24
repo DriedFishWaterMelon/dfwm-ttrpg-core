@@ -1,6 +1,7 @@
 {
   "replace": false,
   "entries": [
-    "dfwm_ttrpg:scrolls"
+    "dfwm_ttrpg:scrolls",
+    "dfwm_ttrpg:treasure"
   ]
 }

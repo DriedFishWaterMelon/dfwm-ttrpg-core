@@ -2,10 +2,11 @@ package com.dfwm.ttrpg.systems;
 
 import com.dfwm.ttrpg.config.TtrpgConfig;
 import com.dfwm.ttrpg.data.CharacterBuild;
-import com.dfwm.ttrpg.data.CharacterClass;
 import com.dfwm.ttrpg.data.Feature;
 import com.dfwm.ttrpg.data.PackRules;
 import com.dfwm.ttrpg.data.Perk;
+import com.dfwm.ttrpg.item.AttunedItem;
+import com.dfwm.ttrpg.item.WornItem;
 import com.dfwm.ttrpg.rules.Ability;
 import com.dfwm.ttrpg.rules.Rules5e;
 import com.dfwm.ttrpg.sheet.CharacterSheet;
@@ -65,7 +66,7 @@ public final class ArmorClass {
     public static Weight weight(ItemStack stack) {
         PackRules.Found<PackRules.Weight> written = stack.isEmpty() ? null : WeaponProfile.file(stack, PackRules.Item::armor);
         if (written != null) return written.value() == PackRules.Weight.NONE ? null : Weight.valueOf(written.value().name());
-        return stack.getItem() instanceof ArmorItem armor ? weight(armor) : null;
+        return stack.getItem() instanceof ArmorItem armor && !(armor instanceof WornItem) ? weight(armor) : null;
     }
 
     private static Weight weight(ArmorItem armor) {
@@ -82,14 +83,11 @@ public final class ArmorClass {
     }
 
     public static boolean isTrained(CharacterSheet sheet, Weight weight) {
-        CharacterClass.Armor best = sheet.getCharacterClass().getArmor();
-        if (sheet.build().hasOrder("PROTECTOR")) best = CharacterClass.Armor.HEAVY;
-        if (sheet.build().hasOrder("WARDEN")) best = CharacterClass.Armor.MEDIUM;
-        return best.ordinal() > weight.ordinal(); // the same order, with NONE in front
+        return sheet.build().armor().ordinal() > weight.ordinal(); // the same order, with NONE in front
     }
 
     public static boolean canUseShields(CharacterSheet sheet) {
-        return sheet.getCharacterClass().usesShields();
+        return sheet.build().usesShields();
     }
 
     /** The heaviest armor on the chest or legs, or null. Boots or a helmet alone don't slow anyone down. */
@@ -123,10 +121,14 @@ public final class ArmorClass {
         spell(lines, sheet, now, "natures_sanctuary", "Nature's Sanctuary", 2);
         spell(lines, sheet, now, "smite_of_protection", "Smite of Protection", 2);
         spell(lines, sheet, now, "warding_bond", "Warding Bond", 1);
+        if (AttunedItem.protection(player, sheet) > 0) lines.add(new Line("Cloak of Protection", 1));
         for (Feature f : sheet.build().sources()) {
             int more = 0;
             for (Perk p : sheet.build().perksOf(f)) if (p.works(player, sheet)) more += p.armorClass(player, sheet);
             if (more != 0) lines.add(new Line(f.name(), more));
+        }
+        for (String buff : sheet.activeBuffs(now)) {
+            if (buff.startsWith(CharacterSheet.ARMOR_BONUS)) lines.add(new Line(buff.substring(CharacterSheet.ARMOR_BONUS.length()), sheet.buffPower(buff)));
         }
         int total = lines.stream().mapToInt(Line::value).sum();
         if (total < BARKSKIN && sheet.hasBuff("barkskin", now)) lines.add(new Line("Barkskin", BARKSKIN - total));
@@ -151,7 +153,7 @@ public final class ArmorClass {
         return b.value() > (a == null ? 0 : a.value()) ? b : a;
     }
 
-    private static boolean isShield(ItemStack stack) {
+    public static boolean isShield(ItemStack stack) {
         return stack.getItem() instanceof ShieldItem;
     }
 }

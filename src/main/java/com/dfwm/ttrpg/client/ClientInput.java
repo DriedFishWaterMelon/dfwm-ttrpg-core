@@ -2,9 +2,12 @@ package com.dfwm.ttrpg.client;
 
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import com.dfwm.ttrpg.TtrpgMod;
+import com.dfwm.ttrpg.config.Mine;
 import com.dfwm.ttrpg.config.TtrpgConfig;
 import com.dfwm.ttrpg.data.Choices;
 import com.dfwm.ttrpg.item.SpellScroll;
+import com.dfwm.ttrpg.network.ClassActionC2SPacket;
+import com.dfwm.ttrpg.network.ModNetwork;
 import com.dfwm.ttrpg.sheet.CharacterSheet;
 import com.dfwm.ttrpg.spell.SpellDef;
 import com.dfwm.ttrpg.spell.SpellRegistry;
@@ -76,17 +79,28 @@ public final class ClientInput {
     }
 
     private static boolean lying;
+    private static int downTicks;
+    /** How long the key to give up has been held, or -1 until it is let go: it may still be down from the fight. */
+    private static int givingUp;
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (event.phase != TickEvent.Phase.END || mc.player == null) return;
+        ClientSheetState.tick(mc);
         boolean down = ClientSheetState.getSheet().isDowned(); // everyone else sees it through the server
         if (down) mc.player.setForcedPose(Pose.SWIMMING);
         else if (lying) mc.player.setForcedPose(null);
+        if (!lying) {
+            downTicks = 0;
+            givingUp = -1;
+        }
         lying = down;
         if (mc.screen instanceof WheelScreen) waitForRelease = true;
-        if (mc.screen != null) return;
+        if (mc.screen != null) {
+            givingUp = -1;
+            return;
+        }
         CharacterSheet sheet = ClientSheetState.getSheet();
         if (clicked(SHEET)) {
             openSheet();
@@ -103,6 +117,10 @@ public final class ClientInput {
             waitForRelease = isHeld(mc, SPELL_WHEEL) || isHeld(mc, FEATURE_WHEEL);
             if (waitForRelease) spells = features = false;
         }
+        if (sheet.isDowned()) {
+            whileDown(mc, featureHeld);
+            return;
+        }
         if (!spells && !features && !useSpell && !useFeature) return;
         if (!sheet.missingContent().isEmpty()) {
             hint(mc, "Your character needs " + sheet.missingContent() + ", which isn't installed right now.");
@@ -112,13 +130,9 @@ public final class ClientInput {
             hint(mc, "Open your inventory and press the d20 button to create a character first.");
             return;
         }
-        if (sheet.isDowned()) {
-            hint(mc, "You are down. Healing or a friend's help gets you up.");
-            return;
-        }
         boolean forSpells = spells || useSpell;
         Actives.Active active = forSpells ? Actives.spell(sheet) : Actives.feature(sheet);
-        if (repeats && active != null && active.level() > 0) return; // only cantrips go on while the key is held
+        if (repeats && active != null && (active.level() > 0 || !Mine.HOLD_FOR_CANTRIPS.get())) return; // only cantrips go on while the key is held
         if (active == null) {
             hint(mc, forSpells ? "This character knows no spells." : "Nothing to use yet. Your class brings its first ability at a later level.");
         } else if (spells) {
@@ -132,8 +146,25 @@ public final class ClientInput {
         }
     }
 
+    /** Every tick while lying on the ground: says how to give up, and counts while the key is held. */
+    public static void whileDown(Minecraft mc, boolean held) {
+        int needed = TtrpgConfig.GIVE_UP_SECONDS.get() * 20;
+        if (!held) givingUp = 0;
+        else if (givingUp >= 0) givingUp++;
+        if (needed > 0 && givingUp >= needed) {
+            givingUp = -1;
+            ModNetwork.sendToServer(new ClassActionC2SPacket(ClassActionC2SPacket.Action.GIVE_UP));
+        } else if (needed > 0 && givingUp > 0) {
+            hint(mc, "Giving up in " + (needed - givingUp + 19) / 20 + " s. Let go to stop.");
+        } else if (downTicks % 60 == 0) {
+            hint(mc, "You are down." + (needed > 0 ? " Hold " + USE_FEATURE.getTranslatedKeyMessage().getString() + " to give up and die." : " Any healing gets you up."));
+        }
+        downTicks++;
+    }
+
     /** Tells the player what a wheel made active, the way vanilla names a newly held item. */
     static void announce(Actives.Active active, boolean spell, int slot) {
+        if (!Mine.SAY_WHAT_IS_ACTIVE.get()) return;
         String key = (spell ? USE_SPELL : USE_FEATURE).getTranslatedKeyMessage().getString();
         Minecraft.getInstance().player.displayClientMessage(Component.literal(active.name()).withStyle(s -> s.withColor(active.color() & 0xFFFFFF))
                 .append(Component.literal(slot > 0 ? " (level " + slot + " slot) ready. " : " ready. ").withStyle(ChatFormatting.WHITE))
@@ -146,7 +177,7 @@ public final class ClientInput {
         return any;
     }
 
-    private static void hint(Minecraft mc, String text) {
+    static void hint(Minecraft mc, String text) {
         mc.player.displayClientMessage(Component.literal(text), true);
     }
 
@@ -154,7 +185,7 @@ public final class ClientInput {
     @SubscribeEvent
     public static void onMovement(MovementInputUpdateEvent event) {
         Minecraft mc = Minecraft.getInstance();
-        if (!(mc.screen instanceof WheelScreen)) return;
+        if (!(mc.screen instanceof WheelScreen) || !Mine.WALK_WITH_WHEEL.get()) return;
         Input in = event.getInput();
         in.up = isHeld(mc, mc.options.keyUp);
         in.down = isHeld(mc, mc.options.keyDown);
@@ -211,8 +242,8 @@ public final class ClientInput {
 
         private void place() {
             boolean creative = screen instanceof CreativeModeInventoryScreen;
-            visible = !(screen instanceof CreativeModeInventoryScreen c) || c.isInventoryOpen();
-            setPosition(screen.getGuiLeft() + (creative ? 136 : 126), screen.getGuiTop() + (creative ? 20 : 61));
+            visible = Mine.INVENTORY_BUTTON.get() && (!(screen instanceof CreativeModeInventoryScreen c) || c.isInventoryOpen());
+            setPosition(screen.getGuiLeft() + (creative ? 136 : 126) + Mine.INVENTORY_BUTTON_X.get(), screen.getGuiTop() + (creative ? 20 : 61) + Mine.INVENTORY_BUTTON_Y.get());
         }
 
         @Override
@@ -249,11 +280,12 @@ public final class ClientInput {
         CharacterSheet sheet = ClientSheetState.getSheet();
         SpellDef written = SpellRegistry.get(SpellScroll.spellId(event.getItemStack()));
         if (written != null && !written.isCantrip() && event.getItemStack().getItem() instanceof SpellScroll && sheet.isCreated() && sheet.build().usesSpellbook()) {
-            event.getToolTip().add(Component.literal("Sneak and hold use: copy it into your spellbook").withStyle(ChatFormatting.BLUE));
-        } else if (written != null && written.icon().equals("teleport") && sheet.isCreated()) {
+            event.getToolTip().add(Component.literal(TtrpgConfig.SCROLLS_NEED_TABLE.get() ? "At a Scribe's Table: learn it" : "Sneak and hold use: copy it into your spellbook").withStyle(ChatFormatting.BLUE));
+        }
+        if (written != null && written.shortId().equals("teleport") && (TtrpgConfig.SCROLLS_NEED_TABLE.get() || !sheet.build().usesSpellbook()) && sheet.isCreated()) {
             event.getToolTip().add(Component.literal("Sneak and hold use: remember this place, without using it up").withStyle(ChatFormatting.BLUE));
         }
-        if (event.getEntity() == null || !sheet.isCreated()) return;
+        if (event.getEntity() == null || !sheet.isCreated() || !Mine.ARMOR_TOOLTIPS.get()) return;
         ArmorClass.Weight weight = ArmorClass.weight(event.getItemStack());
         if (weight != null) {
             event.getToolTip().add(Component.literal(weight.label + " armor").withStyle(ChatFormatting.BLUE));

@@ -1,5 +1,6 @@
 package com.dfwm.ttrpg.item;
 
+import com.dfwm.ttrpg.config.TtrpgConfig;
 import com.dfwm.ttrpg.config.Turns;
 import com.dfwm.ttrpg.sheet.CharacterSheet;
 import com.dfwm.ttrpg.sheet.PlayerSheetCapability;
@@ -79,10 +80,11 @@ public final class SpellScroll extends Item {
         return InteractionResultHolder.consume(player.getItemInHand(hand));
     }
 
-    /** Sneaking with a Teleport scroll marks the place, unless the scroll can be copied. */
-    public static boolean remembersPlace(Player p, CharacterSheet sheet, ItemStack stack) {
+    /** Where no table is needed, sneaking learns the spell. A Teleport scroll that can't be learned marks the place instead. */
+    private static boolean learnsByHand(Player p, CharacterSheet sheet, ItemStack stack) {
+        if (TtrpgConfig.SCROLLS_NEED_TABLE.get() || !p.isShiftKeyDown() || !sheet.build().usesSpellbook()) return false;
         SpellDef spell = SpellRegistry.get(spellId(stack));
-        return spell != null && spell.icon().equals("teleport") && Scrolls.whyNotCopy(p, sheet, spell) != null;
+        return spell != null && (!spell.shortId().equals("teleport") || Scrolls.whyNotCopy(p, sheet, spell) == null);
     }
 
     @Override
@@ -93,7 +95,7 @@ public final class SpellScroll extends Item {
             p.displayClientMessage(Component.literal("Create a character to read magic."), true);
             return stack;
         }
-        boolean gone = p.isShiftKeyDown() && !remembersPlace(p, sheet, stack) ? Scrolls.copy(p, sheet, stack) : Scrolls.read(p, sheet, stack);
+        boolean gone = learnsByHand(p, sheet, stack) ? Scrolls.copy(p, sheet, stack) : Scrolls.read(p, sheet, stack);
         if (gone && !p.getAbilities().instabuild) stack.shrink(1);
         com.dfwm.ttrpg.network.ModNetwork.syncToPlayer(p, sheet);
         return stack;

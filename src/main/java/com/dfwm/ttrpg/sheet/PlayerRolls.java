@@ -5,7 +5,10 @@ import com.dfwm.ttrpg.rules.DiceEngine;
 import com.dfwm.ttrpg.rules.ProficiencyLevel;
 import com.dfwm.ttrpg.rules.RollMode;
 import com.dfwm.ttrpg.rules.Skill;
+import com.dfwm.ttrpg.script.Scripts;
+import net.minecraft.server.level.ServerPlayer;
 
+import java.util.Locale;
 import java.util.Random;
 
 /**
@@ -18,16 +21,29 @@ public final class PlayerRolls {
 
     private PlayerRolls() {}
 
-    public static DiceEngine.D20Result skill(CharacterSheet sheet, Skill skill, long now, Random rng) {
+    public static DiceEngine.D20Result skill(ServerPlayer p, CharacterSheet sheet, Skill skill, long now, Random rng) {
+        return skill(p, sheet, skill, false, now, rng);
+    }
+
+    public static DiceEngine.D20Result skill(ServerPlayer p, CharacterSheet sheet, Skill skill, boolean advantage, long now, Random rng) {
+        DiceEngine.D20Result roll = skill(sheet, skill, advantage, now, rng);
+        return roll.plus(Scripts.fireRoll("skill", p, sheet, null, false, roll.chosenDie(), 0, skill.name().toLowerCase(Locale.ROOT)));
+    }
+
+    private static DiceEngine.D20Result skill(CharacterSheet sheet, Skill skill, boolean advantage, long now, Random rng) {
         int modifier = sheet.getSkillMod(skill);
-        DiceEngine.D20Result roll = check(sheet, modifier, now, rng);
+        DiceEngine.D20Result roll = check(sheet, modifier, advantage, now, rng);
         boolean reliable = sheet.build().has("reliable_talent") && sheet.build().skill(skill) != ProficiencyLevel.NONE;
         if (!reliable || roll.chosenDie() >= 10) return roll;
         return new DiceEngine.D20Result(10, roll.secondDie(), roll.mode(), roll.modifier(), roll.exhaustionPenalty(), roll.halflingRerolled(), roll.total() - roll.chosenDie() + 10);
     }
 
     public static DiceEngine.D20Result check(CharacterSheet sheet, int modifier, long now, Random rng) {
-        RollMode mode = RollMode.resolve(sheet.hasBuff("enhance_ability", now) || sheet.hasBuff("foresight", now), false);
+        return check(sheet, modifier, false, now, rng);
+    }
+
+    private static DiceEngine.D20Result check(CharacterSheet sheet, int modifier, boolean advantage, long now, Random rng) {
+        RollMode mode = RollMode.resolve(advantage || sheet.hasBuff("enhance_ability", now) || sheet.hasBuff("foresight", now), false);
         return roll(sheet, mode, modifier + (sheet.hasBuff("guidance", now) ? 1 + rng.nextInt(4) : 0), rng);
     }
 

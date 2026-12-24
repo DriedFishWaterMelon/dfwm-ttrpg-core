@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "dfwm_ttrpg:potion_of_healing"
+    },
+    {
+      "item": "dfwm_ttrpg:potion_of_healing"
+    },
+    {
+      "item": "minecraft:ghast_tear"
+    }
+  ],
+  "result": {
+    "item": "dfwm_ttrpg:potion_of_greater_healing",
+    "count": 1
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "class": "rogue",
+  "name": "Grudge Keeper",
+  "description": "Never forgets a face, and never lets one go.",
+  "icon": "vex",
+  "features": [
+    {
+      "level": 3,
+      "id": "hold_grudge",
+      "name": "Hold a Grudge",
+      "description": "Hold a grudge against the enemy you look at for one minute. Your hits on it deal 1d6 more psychic damage. If you finish it, you get the grudge back.",
+      "icon": "vex",
+      "effects": [
+        {"type": "points", "id": "grudges", "uses": {"3": 2, "9": 3}, "returns": "long_rest"},
+        {"type": "power", "action": "script"}
+      ]
+    },
+    {
+      "level": 9,
+      "id": "face_me",
+      "name": "Face Me",
+      "description": "The enemy you hold a grudge against hits everyone but you weaker.",
+      "icon": "intimidation"
+    }
+  ]
+}

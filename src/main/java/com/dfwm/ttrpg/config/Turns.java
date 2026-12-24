@@ -1,5 +1,7 @@
 package com.dfwm.ttrpg.config;
 
+import java.util.regex.Pattern;
+
 /** The turn of 6 seconds, translated to a game that never stops. All in ticks. */
 public final class Turns {
     private Turns() {}
@@ -29,21 +31,38 @@ public final class Turns {
         return 20 * TtrpgConfig.READY_AGAIN_SECONDS.get();
     }
 
-    /** Fills in {turn}, {burst}, {once} and {again} in a description, and says how things return where there are no rests. */
+    /** Fills in {turn}, {burst}, {once} and {again} in a description, and says how things return. Unless the text is marked, it is about a class feature. */
     public static String words(String text) {
-        if (text.contains(" Rest") || text.contains(" rest")) text = withoutRests(text);
+        return words(text, Recovers.CLASS_FEATURES);
+    }
+
+    public static String words(String text, Recovers kind) {
+        if (text.indexOf('{') >= 0) for (Recovers other : Recovers.values()) {
+            if (!text.contains(other.marker())) continue;
+            text = text.replace(other.marker(), "");
+            kind = other;
+        }
+        if (REST.matcher(text).find()) text = returning(text, kind);
         if (text.indexOf('{') < 0) return text;
         text = text.replace("{spellbook}", TtrpgConfig.WIZARDS_LEARN_SPELLS.get() ? "It starts with 6 spells and gains 2 with every level. Scrolls can add more. You prepare your spells from it." : "You prepare your spells from all wizard spells there are.");
         return text.replace("{turn}", seconds(effect())).replace("{burst}", seconds(burst())).replace("{once}", seconds(once())).replace("{again}", seconds(again()));
     }
 
-    private static String withoutRests(String text) {
-        if (TtrpgConfig.RESTS.get()) return text;
-        String every = "every " + TtrpgConfig.MINUTES_WITHOUT_RESTS.get() + " minutes";
-        return text.replaceAll("A (Short|Long) Rest (restores|brings) them( back)?", "They return " + every)
-                .replaceAll("a (Short|Long) Rest (restores|brings) them( back)?", "they return " + every)
-                .replaceAll("Take a (Short|Long) Rest|Rest to regain (it|them)", "It returns " + every)
-                .replaceAll("(per|each|on a|with a) ((Short|Long) Rest|rest)", every);
+    private static final Pattern REST = Pattern.compile("\\brest", Pattern.CASE_INSENSITIVE);
+
+    private static String returning(String text, Recovers kind) {
+        if (kind.onLongRest()) return text;
+        String gone = kind.onShortRest() ? "Long" : "(?:Short|Long)";
+        String how = kind.allAtOnce() ? "every " + TtrpgConfig.ALL_AT_ONCE_MINUTES.get() + " minutes" : "one by one";
+        String single = kind.allAtOnce() ? how : "by itself";
+        text = text.replaceAll("A " + gone + " Rest (restores|brings) them( back)?", "They return " + how)
+                .replaceAll("a " + gone + " Rest (restores|brings) them( back)?", "they return " + how)
+                .replaceAll("Take a " + gone + " Rest", "They return " + how)
+                .replaceAll("After each " + gone + " Rest", kind.allAtOnce() ? "Every " + TtrpgConfig.ALL_AT_ONCE_MINUTES.get() + " minutes" : "After each cooldown")
+                .replaceAll("Rest to regain (it|them)", "It returns " + single);
+        String rest = " (?i:" + gone + " Rest|rest)\\b";
+        if (!kind.allAtOnce()) return text.replaceAll("(per|[Ee]ach|on a|with a)" + rest, "$1 cooldown");
+        return text.replaceAll("Each" + rest, "E" + how.substring(1)).replaceAll("(per|each|on a|with a)" + rest, how);
     }
 
     private static String seconds(int ticks) {

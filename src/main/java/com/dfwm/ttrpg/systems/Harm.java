@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobType;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.animal.IronGolem;
@@ -95,6 +96,11 @@ public final class Harm {
     public static boolean isBystander(ServerPlayer caster, LivingEntity e) {
         if (e instanceof Mob mob && mob.getTarget() == caster) return false;
         return !(e instanceof Player) && (Minions.belongsToSomeone(e) || e instanceof AbstractVillager || e instanceof IronGolem);
+    }
+
+    /** Undead and fiends. Minecraft has no fiends, so monsters that fire can't hurt count as them. */
+    public static boolean isUnholy(LivingEntity e) {
+        return e.getMobType() == MobType.UNDEAD || e instanceof Enemy && e.fireImmune();
     }
 
     /** Whether a spell that spares allies should leave this creature alone. */

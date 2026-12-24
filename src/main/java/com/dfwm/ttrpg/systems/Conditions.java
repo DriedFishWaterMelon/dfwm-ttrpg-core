@@ -1,6 +1,8 @@
 package com.dfwm.ttrpg.systems;
 
 import com.dfwm.ttrpg.TtrpgMod;
+import com.dfwm.ttrpg.fx.Hold;
+import com.dfwm.ttrpg.fx.Look;
 import com.dfwm.ttrpg.rules.Condition;
 import com.dfwm.ttrpg.sheet.PlayerSheetCapability;
 import net.minecraft.nbt.CompoundTag;
@@ -72,8 +74,18 @@ public final class Conditions {
         return c.isHelpless() || c == Condition.CHARMED || c == Condition.FRIGHTENED;
     }
 
-    /** Returns whether it took hold. Bosses shrug off everything that would stop them from fighting. */
+    /** How many ticks it still lasts. */
+    static int left(LivingEntity e, Condition c) {
+        MobEffectInstance i = e.getEffect(BY_CONDITION.get(c).get());
+        return i == null ? 0 : i.isInfiniteDuration() ? 72_000 : i.getDuration();
+    }
+
     public static boolean apply(LivingEntity target, Condition c, int ticks, Entity source) {
+        return apply(target, c, ticks, source, Hold.of(c).look);
+    }
+
+    /** Returns whether it took hold. Bosses shrug off everything that would stop them from fighting. */
+    public static boolean apply(LivingEntity target, Condition c, int ticks, Entity source, Look look) {
         boolean control = isControl(c);
         if (control && isUncontrollable(target)) return false;
         if (target instanceof ServerPlayer p && isHardened(p, c)) ticks /= 2;
@@ -85,7 +97,9 @@ public final class Conditions {
             if (c.isHelpless()) freeze(mob);
             if (c == Condition.FRIGHTENED && source != null) runFrom(mob, source.position());
         }
-        return has(target, c);
+        if (!has(target, c)) return false;
+        Holds.begin(target, Hold.of(c), look, left(target, c));
+        return true;
     }
 
     /** Brave halflings and elves with fey blood shake these off sooner. */

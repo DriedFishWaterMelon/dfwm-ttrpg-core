@@ -1,0 +1,11 @@
+{
+  "variants": {
+    "axis=x": {
+      "model": "dfwm_ttrpg:block/immovable_rod"
+    },
+    "axis=z": {
+      "model": "dfwm_ttrpg:block/immovable_rod",
+      "y": 90
+    }
+  }
+}

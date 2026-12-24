@@ -6,6 +6,7 @@ import com.dfwm.ttrpg.data.PackRules;
 import com.dfwm.ttrpg.data.Tuning;
 import com.dfwm.ttrpg.network.ContentS2CPacket;
 import com.dfwm.ttrpg.network.ModNetwork;
+import com.dfwm.ttrpg.script.Scripts;
 import com.dfwm.ttrpg.sheet.CharacterSheet;
 import com.dfwm.ttrpg.sheet.PlayerSheetCapability;
 import net.minecraft.ChatFormatting;
@@ -70,6 +71,9 @@ public final class ContentLoader extends SimplePreparableReloadListener<Map<Stri
     protected void apply(Map<String, Map<String, String>> files, ResourceManager manager, ProfilerFiller profiler) {
         changes = files;
         loadAll(files);
+        if (Scripts.canRun()) return;
+        manager.listResources("kubejs", p -> p.getPath().endsWith(".js")).keySet().stream().map(ResourceLocation::getNamespace).distinct()
+                .forEach(n -> Content.addProblems(List.of("The addon \"" + n + "\" has scripts. They need the mod KubeJS.")));
     }
 
     /** Takes over files, on the server or as a server sent them. */

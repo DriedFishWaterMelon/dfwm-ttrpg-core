@@ -26,7 +26,7 @@ public final class Details {
         if (choice.id().equals("background.")) return background(Content.backgrounds().get(id));
         if (choice.id().equals("class.")) return clazz(CharacterClass.get(id));
         if (choice.id().equals("class.subclass")) {
-            for (Subclass s : Content.subclasses(b.clazz)) if (s.id().equals(id)) return s.features().stream().map(f -> new Trait("Level " + f.level() + ": " + f.name(), f.description())).toList();
+            for (Subclass s : Content.subclasses(b.clazz)) if (s.id().equals(id)) return subclass(s);
         }
         SpellDef spell = SpellRegistry.get(id);
         if (spell != null) return spell(spell);
@@ -39,7 +39,7 @@ public final class Details {
     private static List<Trait> species(SpeciesDef s) {
         List<Trait> out = new ArrayList<>(s.details());
         for (Feature f : s.features()) out.add(new Trait(f.level() > 1 ? "Level " + f.level() + ": " + f.name() : f.name(), f.description()));
-        if (s.has("darkvision")) out.add(new Trait("Darkvision", "You see in the dark. The feature wheel turns it on and off."));
+        if (s.has("darkvision")) out.add(new Trait("Darkvision", "See in the dark, in black and white, up to " + (s.has("far_darkvision") ? 36 : 18) + " blocks away. Turn it on and off on the feature wheel."));
         out.add(new Trait("Speed", s.speedFt() + " feet, the normal walking speed."));
         return out;
     }
@@ -51,7 +51,11 @@ public final class Details {
                 new Trait("Origin feat: " + b.originFeat().getDisplayName(), b.originFeat().getDescription()));
     }
 
-    static List<Trait> clazz(CharacterClass c) {
+    public static List<Trait> subclass(Subclass s) {
+        return s.features().stream().map(f -> new Trait("Level " + f.level() + ": " + f.name(), f.description())).toList();
+    }
+
+    public static List<Trait> clazz(CharacterClass c) {
         List<Trait> out = new ArrayList<>();
         out.add(new Trait("Hit points", "Start with " + c.getHitDie() + " + Constitution, then " + (c.getHitDie() / 2 + 1) + " + Constitution each level."));
         out.add(new Trait("Main ability", c.getPrimaryAbility().getDisplayName() + ". Trained saves: "
@@ -149,7 +153,7 @@ public final class Details {
         out.add(new Trait("Base AC", String.valueOf(Math.max(0, b.mod(Ability.DEX)))));
         Ability main = b.clazz.getPrimaryAbility();
         out.add(new Trait("Attack", signed(b.mod(main) + Rules5e.proficiencyBonus(b.level))));
-        if (b.clazz.castsSpells()) out.add(new Trait("Spell DC", String.valueOf(8 + b.mod(b.clazz.getMagicAbility()) + Rules5e.proficiencyBonus(b.level))));
+        if (b.castsSpells()) out.add(new Trait("Spell DC", String.valueOf(8 + b.mod(b.magicAbility()) + Rules5e.proficiencyBonus(b.level))));
         out.add(new Trait("Speed", b.speedFt() + " ft"));
         return out;
     }

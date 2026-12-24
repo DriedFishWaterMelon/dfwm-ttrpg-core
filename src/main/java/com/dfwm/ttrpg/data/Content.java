@@ -1,5 +1,6 @@
 package com.dfwm.ttrpg.data;
 
+import com.dfwm.ttrpg.config.Recovers;
 import com.dfwm.ttrpg.rules.Ability;
 import com.dfwm.ttrpg.rules.DamageType;
 import com.dfwm.ttrpg.rules.Rules5e;
@@ -145,11 +146,13 @@ public final class Content {
     /** What one round of loading collects besides the things themselves. */
     public static final class Draft {
         final String namespace;
+        final Recovers kind;
         private final Map<String, SpellDef> spells;
         private final Map<String, Power> powers;
         private final Map<String, Pool> pools;
 
-        private Draft(String namespace, Map<String, SpellDef> spells, Map<String, Power> powers, Map<String, Pool> pools) {
+        private Draft(Recovers kind, String namespace, Map<String, SpellDef> spells, Map<String, Power> powers, Map<String, Pool> pools) {
+            this.kind = kind;
             this.namespace = namespace;
             this.spells = spells;
             this.powers = powers;
@@ -209,7 +212,7 @@ public final class Content {
         for (Map.Entry<String, JsonObject> e : classFiles.entrySet()) {
             safely("classes", e.getKey(), problems, () -> {
                 CharacterClass c = CharacterClass.byId(e.getKey());
-                Draft draft = new Draft(namespace(e.getKey()), spells, powers, pools);
+                Draft draft = new Draft(Recovers.CLASS_FEATURES, namespace(e.getKey()), spells, powers, pools);
                 List<String> without = Json.strings(e.getValue(), "remove_features");
                 List<Feature> all = new ArrayList<>(Feature.ourClass(c));
                 all.removeIf(f -> without.contains(f.id()));
@@ -223,14 +226,14 @@ public final class Content {
             CharacterClass c = CharacterClass.byId(GsonHelper.getAsString(o, "class"));
             if (c == null) throw new JsonParseException("There is no class \"" + GsonHelper.getAsString(o, "class") + "\"");
             subclasses.put(id, new Subclass(id, c.id(), GsonHelper.getAsString(o, "name"), GsonHelper.getAsString(o, "icon", c.getIcon()), GsonHelper.getAsString(o, "description", ""),
-                    features(o, "class", new Draft(namespace(id), spells, powers, pools))));
+                    features(o, "class", new Draft(Recovers.CLASS_FEATURES, namespace(id), spells, powers, pools)), casting(o, c)));
         });
         Map<String, SpeciesDef> species = new LinkedHashMap<>();
-        each(files, "species", problems, (id, o) -> species.put(id, species(id, o, new Draft(namespace(id), spells, powers, pools))));
+        each(files, "species", problems, (id, o) -> species.put(id, species(id, o, new Draft(Recovers.SPECIES_TRAITS, namespace(id), spells, powers, pools))));
         Map<String, OriginFeat> feats = new LinkedHashMap<>();
         each(files, "feats", problems, (id, o) -> {
             if (OriginFeat.isOurs(Json.shortId(id))) throw new JsonParseException("Our own feats can't be replaced. Change their numbers with a file in \"numbers\"");
-            feats.put(id, feat(id, o, new Draft(namespace(id), spells, powers, pools)));
+            feats.put(id, feat(id, o, new Draft(Recovers.FEATS, namespace(id), spells, powers, pools)));
         });
         Map<String, BackgroundDef> backgrounds = new LinkedHashMap<>();
         each(files, "backgrounds", problems, (id, o) -> backgrounds.put(id, background(id, o, feats)));
@@ -272,7 +275,7 @@ public final class Content {
             Feature known = Feature.ours(id);
             String name = GsonHelper.getAsString(f, "name", known == null ? null : known.name());
             if (name == null) throw new JsonParseException("The feature \"" + id + "\" needs a \"name\"");
-            String description = GsonHelper.getAsString(f, "description", known == null ? "" : known.description());
+            String description = draft.kind.mark(GsonHelper.getAsString(f, "description", known == null ? "" : known.description()));
             String icon = GsonHelper.getAsString(f, "icon", known == null ? Json.shortId(within(draft.namespace, id)) : known.icon());
             out.add(new Feature(Json.number(f, "level", 1, 1, 20), id, name, description, icon, perks(f, parent, id, name, description, icon, draft)));
         }
@@ -282,9 +285,13 @@ public final class Content {
     private static List<Perk> perks(JsonObject o, String parent, String id, String name, String description, String icon, Draft draft) {
         List<Perk> perks = new ArrayList<>();
         int n = 0;
+        Map<String, Integer> named = new HashMap<>(); // the first button and the first question of a feature have its name, wherever they stand
         for (JsonObject effect : Json.objects(o, "effects")) {
+            String type = GsonHelper.getAsString(effect, "type", "");
+            int number = type.equals("power") || type.equals("choice") ? named.merge(type, 1, Integer::sum) - 1 : n;
+            n++;
             try {
-                perks.add(Perks.read(effect, new Perks.Source(parent, id, name, description, icon, n++, draft)));
+                perks.add(Perks.read(effect, new Perks.Source(parent, id, name, description, icon, number, draft)));
             } catch (RuntimeException e) {
                 throw new JsonParseException("Feature \"" + id + "\", effect " + n + ": " + e.getMessage(), e);
             }
@@ -296,16 +303,21 @@ public final class Content {
 
     private static SpeciesDef species(String id, JsonObject o, Draft draft) {
         Set<DamageType> resistances = new LinkedHashSet<>(Json.list(DamageType.class, o, "resistances"));
-        List<Details.Trait> details = Json.objects(o, "details").stream().map(d -> new Details.Trait(GsonHelper.getAsString(d, "name"), GsonHelper.getAsString(d, "text"))).toList();
+        List<Details.Trait> details = Json.objects(o, "details").stream().map(d -> new Details.Trait(GsonHelper.getAsString(d, "name"), draft.kind.mark(GsonHelper.getAsString(d, "text")))).toList();
         return new SpeciesDef(id, GsonHelper.getAsString(o, "name"), GsonHelper.getAsString(o, "icon", Json.shortId(id)), Json.number(o, "speed", 30, 5, 120),
-                Json.number(o, "hit_points_per_level", 0, -5, 20), Collections.unmodifiableSet(resistances), Set.copyOf(Json.strings(o, "traits")), GsonHelper.getAsString(o, "description", ""), details,
+                Json.number(o, "hit_points_per_level", 0, -5, 20), Collections.unmodifiableSet(resistances), Set.copyOf(Json.strings(o, "traits")), draft.kind.mark(GsonHelper.getAsString(o, "description", "")), details,
                 features(o, "species", draft));
     }
 
     private static OriginFeat feat(String id, JsonObject o, Draft draft) {
         String name = GsonHelper.getAsString(o, "name");
-        List<Perk> perks = perks(o, "species", id, name, GsonHelper.getAsString(o, "description", ""), GsonHelper.getAsString(o, "icon", Json.shortId(id)), draft);
-        return new OriginFeat(id, new Feature(1, id, name, GsonHelper.getAsString(o, "description", ""), GsonHelper.getAsString(o, "icon", Json.shortId(id)), perks));
+        OriginFeat.Kind kind = Json.oneOf(OriginFeat.Kind.class, GsonHelper.getAsString(o, "kind", "origin"), "kind");
+        JsonObject needs = GsonHelper.getAsJsonObject(o, "needs", new JsonObject());
+        List<Ability> abilities = Json.list(Ability.class, o, "abilities");
+        List<Perk> perks = perks(o, kind == OriginFeat.Kind.ORIGIN ? "species" : "class", id, name, GsonHelper.getAsString(o, "description", ""), GsonHelper.getAsString(o, "icon", Json.shortId(id)), draft);
+        return new OriginFeat(id, new Feature(1, id, name, draft.kind.mark(GsonHelper.getAsString(o, "description", "")), GsonHelper.getAsString(o, "icon", Json.shortId(id)), perks), kind, abilities,
+                new OriginFeat.Needs(Json.list(Ability.class, needs, "score"), GsonHelper.getAsBoolean(needs, "magic", false),
+                        Json.oneOf(CharacterClass.Armor.class, GsonHelper.getAsString(needs, "armor", "none"), "armor"), GsonHelper.getAsBoolean(needs, "shields", false)));
     }
 
     private static BackgroundDef background(String id, JsonObject o, Map<String, OriginFeat> feats) {
@@ -354,6 +366,18 @@ public final class Content {
                 o.has("spell_lists") ? Set.copyOf(Json.strings(o, "spell_lists")) : fresh ? Set.of() : old.spellLists(),
                 GsonHelper.getAsString(o, "difficulty", fresh ? "" : old.difficulty()),
                 GsonHelper.getAsString(o, "description", fresh ? "" : old.description()));
+    }
+
+    /** The "casting" of a subclass, or null. */
+    private static Subclass.Casting casting(JsonObject o, CharacterClass c) {
+        if (!o.has("casting")) return null;
+        if (c.castsSpells()) throw new JsonParseException("\"casting\" is only for subclasses of classes without spell slots");
+        JsonObject in = GsonHelper.getAsJsonObject(o, "casting");
+        Ability ability = Json.oneOf(Ability.class, GsonHelper.getAsString(in, "magic_ability"), "magic_ability");
+        List<String> lists = Json.strings(in, "spell_lists");
+        for (String list : lists) if (CharacterClass.byId(list) == null) throw new JsonParseException("There is no class \"" + list + "\"");
+        if (lists.isEmpty()) throw new JsonParseException("\"casting\" needs \"spell_lists\"");
+        return new Subclass.Casting(ability, Set.copyOf(lists), byLevel(in, "cantrips", new int[20]), byLevel(in, "prepared_spells", new int[20]));
     }
 
     private static int[] ints(JsonObject o, String field) {

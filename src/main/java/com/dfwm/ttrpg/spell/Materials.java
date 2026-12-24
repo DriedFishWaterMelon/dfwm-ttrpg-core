@@ -50,10 +50,13 @@ public final class Materials {
             return new ResourceLocation(item).equals(ForgeRegistries.ITEMS.getKey(stack.getItem()));
         }
 
-        public String text() {
-            String name = item.startsWith("#") ? new ResourceLocation(item.substring(1)).getPath().replace('_', ' ').replace('/', ' ')
+        public String name() {
+            return item.startsWith("#") ? new ResourceLocation(item.substring(1)).getPath().replace('_', ' ').replace('/', ' ')
                     : new ItemStack(ForgeRegistries.ITEMS.getValue(new ResourceLocation(item))).getHoverName().getString();
-            return count == 1 ? name : count + " " + name;
+        }
+
+        public String text() {
+            return count == 1 ? name() : count + " " + name();
         }
     }
 
@@ -118,9 +121,9 @@ public final class Materials {
     // --- Focus ---
 
     /** What this class uses. Classes of addons follow the lists they learn from; everyone else may use any kind. */
-    public static Set<Focus> kinds(CharacterClass c) {
+    public static Set<Focus> kinds(Set<CharacterClass> lists) {
         Set<Focus> out = EnumSet.noneOf(Focus.class);
-        for (CharacterClass list : c.spellLists()) {
+        for (CharacterClass list : lists) {
             switch (list.name()) {
                 case "BARD" -> out.add(Focus.MUSICAL);
                 case "CLERIC", "PALADIN" -> out.add(Focus.HOLY);
@@ -141,7 +144,7 @@ public final class Materials {
 
     /** In the hotbar or the off hand. */
     private static boolean hasFocus(Player p, CharacterSheet sheet) {
-        Set<Focus> kinds = kinds(sheet.getCharacterClass());
+        Set<Focus> kinds = kinds(sheet.build().spellLists());
         for (int i = 0; i < Inventory.getSelectionSize(); i++) if (isFocus(p.getInventory().getItem(i), kinds)) return true;
         return isFocus(p.getOffhandItem(), kinds);
     }
@@ -150,8 +153,8 @@ public final class Materials {
     public static void giveFocus(Player p, CharacterSheet sheet) {
         if (sheet.hasStarterFocus() || !TtrpgConfig.SPELLS_NEED_FOCUS.get()) return;
         sheet.setStarterFocus(true);
-        if (!sheet.getCharacterClass().castsSpells() || hasFocus(p, sheet)) return;
-        ItemStack stack = new ItemStack(switch (kinds(sheet.getCharacterClass()).iterator().next()) {
+        if (!sheet.build().castsSpells() || hasFocus(p, sheet)) return;
+        ItemStack stack = new ItemStack(switch (kinds(sheet.build().spellLists()).iterator().next()) {
             case ARCANE -> ModItems.ARCANE_CRYSTAL.get();
             case DRUIDIC -> ModItems.DRUIDIC_SPRIG.get();
             case HOLY -> ModItems.HOLY_SYMBOL.get();
@@ -167,7 +170,7 @@ public final class Materials {
         if (p.getAbilities().instabuild) return null;
         boolean subtle = sheet.hasBuff("subtle_spell", p.level().getGameTime());
         if (TtrpgConfig.SPELLS_NEED_FOCUS.get() && spell.needsFocus() && !subtle && !hasFocus(p, sheet)) {
-            Set<Focus> kinds = kinds(sheet.getCharacterClass());
+            Set<Focus> kinds = kinds(sheet.build().spellLists());
             return "Needs " + (kinds.size() == 1 ? kinds.iterator().next().example : "a focus") + " or a component pouch in your hotbar or off hand.";
         }
         if (TtrpgConfig.SPELLS_COST_MATERIALS.get()) {
@@ -176,7 +179,7 @@ public final class Materials {
         return null;
     }
 
-    static int count(Player p, Cost c) {
+    public static int count(Player p, Cost c) {
         int n = 0;
         for (int i = 0; i < p.getInventory().getContainerSize(); i++) if (c.is(p.getInventory().getItem(i))) n += p.getInventory().getItem(i).getCount();
         return n;

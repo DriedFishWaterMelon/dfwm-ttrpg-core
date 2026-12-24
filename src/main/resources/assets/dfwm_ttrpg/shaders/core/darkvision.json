@@ -1,0 +1,15 @@
+{
+  "blend": { "func": "add", "srcrgb": "srcalpha", "dstrgb": "1-srcalpha" },
+  "vertex": "dfwm_ttrpg:darkvision",
+  "fragment": "dfwm_ttrpg:darkvision",
+  "attributes": ["Position"],
+  "samplers": [{ "name": "Before" }, { "name": "Depth" }, { "name": "World" }],
+  "uniforms": [
+    { "name": "Unproject", "type": "matrix4x4", "count": 16, "values": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] },
+    { "name": "Reach", "type": "float", "count": 1, "values": [18.0] },
+    { "name": "Strength", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "Beyond", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "Fade", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "HandOnly", "type": "float", "count": 1, "values": [0.0] }
+  ]
+}

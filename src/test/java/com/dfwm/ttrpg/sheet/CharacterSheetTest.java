@@ -39,6 +39,48 @@ class CharacterSheetTest {
     }
 
     @Test
+    void aFourthAttunementEndsTheOldest() {
+        CharacterSheet s = make(CharacterClass.FIGHTER, "elf", "soldier");
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        assertEquals(List.of(), s.attune(first, "Cloak", 3));
+        assertEquals(List.of(), s.attune(second, "Wand", 3));
+        s.attune(UUID.randomUUID(), "Staff", 3);
+        assertEquals(List.of("Cloak"), s.attune(UUID.randomUUID(), "Ring", 3));
+        CharacterSheet loaded = new CharacterSheet();
+        loaded.loadNbt(s.saveNbt());
+        assertFalse(loaded.isAttuned(first));
+        assertEquals(List.of("Wand", "Staff"), loaded.attune(UUID.randomUUID(), "Rod", 2), "a lower limit also applies to older ones, and the order is saved");
+        assertFalse(loaded.isAttuned(second));
+    }
+
+    /** The names in the save file must never change, or players lose what they had. */
+    @Test
+    void everyPartOfTheSheetIsSavedUnderItsOldName() {
+        CharacterSheet s = make(CharacterClass.FIGHTER, "elf", "soldier");
+        UUID friend = UUID.randomUUID();
+        s.setBuff("bless", 500, 3, friend);
+        s.enterDownedState();
+        s.setDeathSuccesses(1);
+        s.setDeathFailures(2);
+        s.attune(friend, "Ring", 3);
+        CompoundTag tag = s.saveNbt();
+        CompoundTag bless = tag.getCompound("Buffs").getCompound("bless");
+        assertEquals(500, bless.getLong("Until"));
+        assertEquals(3, bless.getInt("Power"));
+        assertEquals(friend, bless.getUUID("From"));
+        assertTrue(tag.getBoolean("Downed"));
+        assertEquals(1, tag.getInt("DeathSuccesses"));
+        assertEquals(2, tag.getInt("DeathFailures"));
+        CompoundTag ring = tag.getList("Attuned", 10).getCompound(0);
+        assertEquals(friend, ring.getUUID("Id"));
+        assertEquals("Ring", ring.getString("Name"));
+        CharacterSheet loaded = new CharacterSheet();
+        loaded.loadNbt(tag);
+        assertEquals(tag, loaded.saveNbt());
+    }
+
+    @Test
     void magicInitiateSpellHasOneFreeCastPerLongRest() {
         CharacterSheet s = make(CharacterClass.FIGHTER, "elf", "sage");
         String spell = s.build().picks("background.spell").get(0);
@@ -142,5 +184,28 @@ class CharacterSheetTest {
         }
         var expired = PlayerRolls.save(s, 0, 0, RollMode.NORMAL, 100, new Random(1)).roll();
         assertEquals(expired.chosenDie(), expired.total());
+    }
+
+    @Test
+    void darkvisionWaitsToBeTurnedOnAndReachesAsFarAsTheSpeciesSees() {
+        CharacterSheet elf = make(CharacterClass.FIGHTER, "elf", "soldier");
+        assertEquals(0, elf.darkvision(0));
+        assertTrue(elf.flip("darkvision"));
+        assertEquals(18, elf.darkvision(0));
+        CharacterSheet loaded = new CharacterSheet();
+        loaded.loadNbt(elf.saveNbt());
+        assertEquals(18, loaded.darkvision(0));
+        assertFalse(elf.flip("darkvision"));
+        assertEquals(0, elf.darkvision(0));
+
+        CharacterSheet dwarf = make(CharacterClass.FIGHTER, "dwarf", "soldier");
+        dwarf.flip("darkvision");
+        assertEquals(36, dwarf.darkvision(0));
+
+        CharacterSheet human = make(CharacterClass.FIGHTER, "human", "soldier");
+        human.flip("darkvision");
+        assertEquals(0, human.darkvision(0));
+        human.setBuff("darkvision", 100);
+        assertEquals(45, human.darkvision(0));
     }
 }

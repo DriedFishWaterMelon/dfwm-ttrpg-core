@@ -10,6 +10,7 @@ import com.dfwm.ttrpg.network.ModNetwork;
 import com.dfwm.ttrpg.rules.Ability;
 import com.dfwm.ttrpg.rules.Condition;
 import com.dfwm.ttrpg.rules.DiceEngine;
+import com.dfwm.ttrpg.script.Scripts;
 import com.dfwm.ttrpg.sheet.CharacterSheet;
 import com.dfwm.ttrpg.sheet.PlayerSheetCapability;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,7 +30,7 @@ public final class Passives {
 
     static void tick(ServerPlayer p, CharacterSheet s, long now) {
         if (s.isDowned()) {
-            if (s.hasBuff("aura_of_life", now)) CombatAndRestEngine.getUp(p, s, 1, "The aura of life lifts you up.");
+            if (s.hasBuff("aura_of_life", now)) Downed.getUp(p, s, 1, "The aura of life lifts you up.");
             return;
         }
         CharacterBuild b = s.build();
@@ -69,6 +70,7 @@ public final class Passives {
         if (b.has("aura_of_devotion") || b.has("aura_of_courage")) auras(p, s);
         if (beat && (b.has("feral_senses") || b.has(Invocation.WITCH_SIGHT))) reveal(p, 9);
         for (Perk perk : b.perks()) if (perk.works(p, s)) perk.everySecond(p, s);
+        Scripts.fireMoment("second", p, s);
     }
 
     /** An empty pool gets one use back every minute. */

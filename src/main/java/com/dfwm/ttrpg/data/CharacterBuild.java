@@ -1,5 +1,6 @@
 package com.dfwm.ttrpg.data;
 
+import com.dfwm.ttrpg.config.Recovers;
 import com.dfwm.ttrpg.config.TtrpgConfig;
 import com.dfwm.ttrpg.rules.Ability;
 import com.dfwm.ttrpg.rules.DamageType;
@@ -33,6 +34,8 @@ public final class CharacterBuild {
     public BackgroundDef background;
     public CharacterClass clazz;
     public int level = 1;
+    /** Whether Goggles of Night are on. Follows what the player wears. */
+    public boolean goggles;
     public int[] scores = {8, 8, 8, 8, 8, 8};
     /** The ability point that comes with an epic boon. */
     private static final String EPIC = "level19.asi";
@@ -90,14 +93,14 @@ public final class CharacterBuild {
     // --- Features ---
 
     /** Everything worked out from class, subclass, species and level, until one of them changes. */
-    private record Known(CharacterClass clazz, SpeciesDef species, BackgroundDef background, List<String> feat, List<String> lesson, int level, int content, List<Feature> features, List<Feature> feats, Set<String> ids, List<Perks.ChoicePerk> questions, List<Perk> perks) {}
+    private record Known(CharacterClass clazz, SpeciesDef species, BackgroundDef background, List<String> feat, int level, int content, List<Feature> features, List<Feature> feats, Set<String> ids, List<Perks.ChoicePerk> questions, List<Perk> perks) {}
 
     private Known known;
 
     private Known known() {
         Known k = known;
         if (k != null && k.clazz == clazz && k.species == species && k.background == background && k.level == level && k.content == Content.version()
-                && k.feat.equals(picks("species.feat")) && k.lesson.equals(picks("class.lesson"))) return k;
+                && k.feat.equals(featPicks())) return k;
         List<Feature> features = new ArrayList<>();
         if (clazz != null) for (Feature f : Feature.ofClass(clazz, subclass())) if (f.level() <= level && !Tuning.isOff(f.id())) features.add(f);
         if (species != null) for (Feature f : species.features()) if (f.level() <= level && !Tuning.isOff(f.id())) features.add(f);
@@ -110,7 +113,7 @@ public final class CharacterBuild {
             for (Perk p : f.perks()) if (p instanceof Perks.ChoicePerk question) questions.add(question);
             perks.addAll(perksOf(f));
         }
-        k = new Known(clazz, species, background, List.copyOf(picks("species.feat")), List.copyOf(picks("class.lesson")), level, Content.version(), List.copyOf(features), feats, ids, questions, List.copyOf(perks));
+        k = new Known(clazz, species, background, featPicks(), level, Content.version(), List.copyOf(features), feats, ids, questions, List.copyOf(perks));
         known = k;
         return k;
     }
@@ -145,11 +148,65 @@ public final class CharacterBuild {
         return out;
     }
 
+    /** Whether an option of a question from a file was picked. */
+    public boolean answered(String option) {
+        for (Perks.ChoicePerk q : known().questions) if (picks(q.id).contains(option)) return true;
+        return false;
+    }
+
     List<Perks.ChoicePerk> questions() {
         return known().questions;
     }
 
     /** Null when the class has none or the level is too low. Without an answer yet it is the first one. */
+    // --- Magic, from the class or else from the subclass ---
+
+    private Subclass.Casting casting() {
+        Subclass s = clazz == null || clazz.castsSpells() || level < clazz.getSubclassLevel() ? null : subclass();
+        return s == null ? null : s.casting();
+    }
+
+    public boolean castsSpells() {
+        return clazz != null && clazz.castsSpells() || casting() != null;
+    }
+
+    /** Null for those without magic. */
+    public Ability magicAbility() {
+        Subclass.Casting c = casting();
+        return c != null ? c.ability() : clazz.getMagicAbility();
+    }
+
+    /** The classes whose spells this character can learn. */
+    public Set<CharacterClass> spellLists() {
+        Subclass.Casting c = casting();
+        if (c == null) return clazz.spellLists();
+        Set<CharacterClass> out = new LinkedHashSet<>();
+        for (String id : c.lists()) if (CharacterClass.byId(id) != null) out.add(CharacterClass.byId(id));
+        return out;
+    }
+
+    public int[] slots() {
+        Subclass.Casting c = casting();
+        return c != null ? c.slots(level) : clazz.slots(level);
+    }
+
+    /** The highest spell level this character can prepare. */
+    int maxSpellLevel() {
+        int[] slots = slots();
+        for (int i = 9; i > 0; i--) if (slots[i - 1] > 0) return i;
+        return 0;
+    }
+
+    int cantripCount() {
+        Subclass.Casting c = casting();
+        return c != null ? c.cantrips()[level - 1] : clazz.cantripCount(level);
+    }
+
+    int preparedCount() {
+        Subclass.Casting c = casting();
+        return c != null ? c.prepared()[level - 1] : clazz.preparedCount(level);
+    }
+
     public Subclass subclass() {
         if (clazz == null || level < clazz.getSubclassLevel()) return null;
         List<Subclass> all = Content.subclasses(clazz);
@@ -172,18 +229,41 @@ public final class CharacterBuild {
     public Set<OriginFeat> feats() {
         Set<OriginFeat> out = new LinkedHashSet<>();
         if (background != null) out.add(background.originFeat());
-        for (String id : picks("species.feat")) out.add(OriginFeat.of(id));
-        for (String id : picks("class.lesson")) out.add(OriginFeat.of(id));
+        for (String id : featPicks()) out.add(OriginFeat.of(id));
         out.removeIf(f -> f == null || Tuning.isOff(f.name().toLowerCase(Locale.ROOT))); // null when its addon is gone
         return out;
+    }
+
+    /** Picks that may be feats. Our own fighting styles and boons are among them, and are no feats. */
+    private List<String> featPicks() {
+        List<String> out = new ArrayList<>();
+        for (String id : List.of("species.feat", "class.lesson", "class.style", "class.style2", "class.boon")) out.addAll(picks(id));
+        for (int l = 1; l <= level; l++) out.addAll(picks("level" + l + ".feat"));
+        return List.copyOf(out);
+    }
+
+    /** The heaviest armor this character is trained in. */
+    public CharacterClass.Armor armor() {
+        CharacterClass.Armor best = hasOrder("PROTECTOR") ? CharacterClass.Armor.HEAVY : hasOrder("WARDEN") ? CharacterClass.Armor.MEDIUM : clazz.getArmor();
+        for (Perk p : perks()) if (p.armor().ordinal() > best.ordinal()) best = p.armor();
+        return best;
+    }
+
+    public boolean usesShields() {
+        return clazz.usesShields() || perks().stream().anyMatch(Perk::shields);
+    }
+
+    int masteryCount() {
+        return clazz.weaponMasteryCount(level) + perks().stream().mapToInt(Perk::masteries).sum();
     }
 
     public ProficiencyLevel skill(Skill s) {
         String id = s.name();
         boolean proficient = background != null && background.skills().contains(s)
                 || SKILL_CHOICES.stream().anyMatch(c -> picked(c, id)) || perks().stream().anyMatch(p -> p.skills().contains(s));
-        if (!proficient) return ProficiencyLevel.NONE;
-        return picks("class.expertise").contains(id) ? ProficiencyLevel.EXPERTISE : ProficiencyLevel.PROFICIENT;
+        boolean raised = perks().stream().anyMatch(p -> p.expertise().contains(s));
+        if (!proficient) return raised ? ProficiencyLevel.PROFICIENT : ProficiencyLevel.NONE;
+        return raised || picks("class.expertise").contains(id) ? ProficiencyLevel.EXPERTISE : ProficiencyLevel.PROFICIENT;
     }
 
     public int score(Ability a) {
@@ -334,6 +414,16 @@ public final class CharacterBuild {
         return out;
     }
 
+    /** Whether a feat, a species or the class lets this spell be cast for free. */
+    public Recovers freeSpellKind(String id) {
+        if (picked("background.spell", id) || picked("species.feat_spell", id) || bringsSpell(known().feats, id)) return Recovers.FEATS;
+        return speciesSpells().contains(id) || bringsSpell(species.features(), id) ? Recovers.SPECIES_TRAITS : Recovers.CLASS_FEATURES;
+    }
+
+    private boolean bringsSpell(List<Feature> of, String id) {
+        return of.stream().flatMap(f -> perksOf(f).stream()).anyMatch(p -> p.spellsAreFree() && p.spells().values().stream().anyMatch(ids -> ids.contains(id)));
+    }
+
     /** Spells that never cost anything. */
     public Set<String> atWillSpells() {
         Set<String> out = new LinkedHashSet<>(picks("class.mastery1"));
@@ -360,7 +450,7 @@ public final class CharacterBuild {
         }
         SpellDef spell = SpellRegistry.get(spellId);
         if (spell != null && spell.ability() != null) return spell.ability();
-        if (clazz.castsSpells()) return clazz.getMagicAbility();
+        if (castsSpells()) return magicAbility();
         Ability best = Ability.INT;
         for (Ability a : List.of(Ability.WIS, Ability.CHA)) if (score(a) > score(best)) best = a;
         return best;
@@ -390,9 +480,20 @@ public final class CharacterBuild {
         return out;
     }
 
-    /** From the species, a boon or an invocation. */
     public boolean seesInDark() {
-        return !Tuning.isOff("darkvision") && (species != null && species.has("darkvision") || chose("class.boon", "SIGHT") || has(Invocation.DEVILS_SIGHT));
+        return darkvision() > 0 || seesColoursInDark();
+    }
+
+    /** From the species and Goggles of Night: how far it reaches in blocks, or 0. */
+    public int darkvision() {
+        if (Tuning.isOff("darkvision")) return 0;
+        int own = species == null || !species.has("darkvision") ? 0 : species.has("far_darkvision") || chose("species.lineage", "DROW") ? 36 : 18;
+        return own + (goggles ? 18 : 0);
+    }
+
+    /** From a boon or an invocation. Unlike darkvision, these show colours. */
+    public boolean seesColoursInDark() {
+        return !Tuning.isOff("darkvision") && (chose("class.boon", "SIGHT") || has(Invocation.DEVILS_SIGHT));
     }
 
     public boolean has(Invocation i) {
@@ -418,6 +519,7 @@ public final class CharacterBuild {
         ListTag learnedTag = new ListTag();
         for (String id : learned) learnedTag.add(StringTag.valueOf(id));
         tag.put("Learned", learnedTag);
+        tag.putBoolean("Goggles", goggles);
         return tag;
     }
 
@@ -442,6 +544,7 @@ public final class CharacterBuild {
         if (b.background == null) b.background = Content.backgrounds().get(RENAMED.get(tag.getString("Background")));
         b.clazz = CharacterClass.get(tag.getString("Class"));
         b.level = Math.max(1, Math.min(20, tag.getInt("Level")));
+        b.goggles = tag.getBoolean("Goggles");
         int[] scores = tag.getIntArray("Scores");
         if (scores.length == 6) b.scores = scores.clone();
         CompoundTag picksTag = tag.getCompound("Picks");

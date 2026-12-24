@@ -2,8 +2,6 @@ package com.dfwm.ttrpg.network;
 
 import com.dfwm.ttrpg.TtrpgMod;
 import com.dfwm.ttrpg.sheet.CharacterSheet;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkDirection;
@@ -15,7 +13,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import java.util.Optional;
 
 public final class ModNetwork {
-    private static final String PROTOCOL_VERSION = "8";
+    private static final String PROTOCOL_VERSION = "14";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TtrpgMod.MOD_ID, "main"),
             () -> PROTOCOL_VERSION,
@@ -52,18 +50,25 @@ public final class ModNetwork {
         CHANNEL.registerMessage(id++, ShapeS2CPacket.class, ShapeS2CPacket::encode, ShapeS2CPacket::decode, ShapeS2CPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(id++, ContentS2CPacket.class, ContentS2CPacket::encode, ContentS2CPacket::decode, ContentS2CPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(id++, DiceS2CPacket.class, DiceS2CPacket::encode, DiceS2CPacket::decode, DiceS2CPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(id++, WriteScrollC2SPacket.class, WriteScrollC2SPacket::encode, WriteScrollC2SPacket::decode, WriteScrollC2SPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(id++, ScribeC2SPacket.class, ScribeC2SPacket::encode, ScribeC2SPacket::decode, ScribeC2SPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(id++, ChangeRulesC2SPacket.class, ChangeRulesC2SPacket::encode, ChangeRulesC2SPacket::decode, ChangeRulesC2SPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(id++, RulesS2CPacket.class, RulesS2CPacket::encode, RulesS2CPacket::decode, RulesS2CPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, MagicLookC2SPacket.class, MagicLookC2SPacket::encode, MagicLookC2SPacket::decode, MagicLookC2SPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
 
     public static void syncToPlayer(ServerPlayer player, CharacterSheet sheet) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SyncSheetS2CPacket(sheet.saveNbt()));
     }
 
-    /** Tells the player what they rolled and what came of it: as pictures at the side, as a chat line, or both, as they like. */
+    /** Tells the player what they rolled and what came of it. Their own settings decide how it is shown. */
     public static void sendDiceFeed(ServerPlayer player, CharacterSheet sheet, String message) {
+        sendDiceFeed(player, sheet, message, false);
+    }
+
+    /** @param important also said when the player switched off everything about dice */
+    public static void sendDiceFeed(ServerPlayer player, CharacterSheet sheet, String message, boolean important) {
         var dice = sheet.dice().close();
-        if (sheet.hasDicePictures()) CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new DiceS2CPacket(message.substring(0, Math.min(300, message.length())), dice.subList(0, Math.min(DiceS2CPacket.MOST, dice.size()))));
-        if (sheet.isDiceInChat()) player.sendSystemMessage(Component.literal(message).withStyle(ChatFormatting.GRAY));
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new DiceS2CPacket(message.substring(0, Math.min(300, message.length())), dice.subList(0, Math.min(DiceS2CPacket.MOST, dice.size())), important));
     }
 
     public static void sendToServer(Object packet) {

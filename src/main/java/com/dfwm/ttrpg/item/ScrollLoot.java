@@ -28,6 +28,7 @@ public final class ScrollLoot extends LootModifier {
 
     static {
         SERIALIZERS.register("scrolls", CODEC);
+        SERIALIZERS.register("treasure", TreasureLoot.CODEC);
     }
 
     private ScrollLoot(LootItemCondition[] conditions) {
@@ -39,10 +40,15 @@ public final class ScrollLoot extends LootModifier {
         return CODEC.get();
     }
 
+    /** The chests of dungeons, temples and the like, but not those of villages. */
+    static boolean isTreasure(LootContext context) {
+        String table = context.getQueriedLootTableId().getPath();
+        return table.startsWith("chests/") && !table.contains("village");
+    }
+
     @Override
     protected ObjectArrayList<ItemStack> doApply(ObjectArrayList<ItemStack> loot, LootContext context) {
-        String table = context.getQueriedLootTableId().getPath();
-        if (table.startsWith("chests/") && !table.contains("village") && context.getRandom().nextInt(100) < TtrpgConfig.SCROLL_LOOT_CHANCE.get()) {
+        if (isTreasure(context) && context.getRandom().nextInt(100) < TtrpgConfig.SCROLL_LOOT_CHANCE.get()) {
             ItemStack scroll = random(context.getRandom(), context.getLevel().dimension() == Level.OVERWORLD ? 0 : context.getLevel().dimension() == Level.END ? 4 : 2);
             if (!scroll.isEmpty()) loot.add(scroll);
         }

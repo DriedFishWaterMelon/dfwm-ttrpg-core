@@ -15,8 +15,8 @@
 
 | Command | What it does |
 |---|---|
-| `/ttrpg rules` * | Shows which set of rules is in use |
-| `/ttrpg rules original`, `adapted` or `light` * | Changes every setting the three sets disagree about. See [settings.md](settings.md) |
+| `/ttrpg gamemode` * | Shows which game mode is in use |
+| `/ttrpg gamemode balanced`, `adapted` or `original` * | Changes every setting the three game modes disagree about. Only for the owner of a singleplayer or LAN world while cheats are on, and on a separate server operators of level 4, and for the console, not for command blocks. See [settings.md](settings.md) |
 | `/ttrpg inspect` | What the mod thinks of the monster you look at or the item you hold, and which file says so |
 | `/ttrpg addons` * | Counts what was loaded and lists every mistake in data files |
 | `/ttrpg level` | Gives you one character level for free |

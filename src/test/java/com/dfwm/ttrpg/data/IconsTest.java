@@ -23,7 +23,7 @@ class IconsTest {
         for (OriginFeat f : OriginFeat.values()) icons.add(f.getIcon());
         for (Power p : Power.values()) icons.add(p.icon());
         for (Invocation i : Invocation.values()) icons.add(i.icon());
-        SpellRegistry.all().forEach(s -> icons.add(s.icon()));
+        SpellRegistry.all().forEach(s -> icons.add(s.shortId()));
         for (SpeciesDef species : Content.species().values()) {
             icons.add(species.icon());
             for (BackgroundDef background : Content.backgrounds().values()) {

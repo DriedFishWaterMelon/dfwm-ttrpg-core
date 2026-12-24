@@ -1,5 +1,6 @@
 package com.dfwm.ttrpg.sheet;
 
+import com.dfwm.ttrpg.config.Recovers;
 import com.dfwm.ttrpg.config.TtrpgConfig;
 import com.dfwm.ttrpg.data.CharacterBuild;
 import com.dfwm.ttrpg.data.CharacterClass;
@@ -10,13 +11,13 @@ import com.dfwm.ttrpg.data.Pool;
 import com.dfwm.ttrpg.data.Power;
 import com.dfwm.ttrpg.data.SpeciesDef;
 import com.dfwm.ttrpg.data.Tuning;
+import com.dfwm.ttrpg.fx.Look;
 import com.dfwm.ttrpg.rules.Ability;
 import com.dfwm.ttrpg.rules.DamageType;
 import com.dfwm.ttrpg.rules.ProficiencyLevel;
 import com.dfwm.ttrpg.rules.Rules5e;
 import com.dfwm.ttrpg.rules.Skill;
 import com.dfwm.ttrpg.rules.WeaponMastery;
-import com.dfwm.ttrpg.spell.SpellCastingEngine;
 import com.dfwm.ttrpg.spell.SpellDef;
 import com.dfwm.ttrpg.spell.SpellRegistry;
 import net.minecraft.nbt.CompoundTag;
@@ -36,17 +37,9 @@ import java.util.function.Predicate;
  * Authoritative 5E character sheet state attached to each player.
  */
 public class CharacterSheet {
-    private static final long NEVER = -1_000_000L;
-    /** The longest any buff may run: an hour, doubled by Extended Spell. Anything longer means the clock went backwards. */
-    private static final int MAX_BUFF_TICKS = 144_000;
-
-    /**
-     * A timed bonus.
-     *
-     * @param power a number its effect uses, such as the slot level it was cast with
-     * @param from  the player whose concentration keeps it up, or null
-     */
-    private record Buff(long until, int power, UUID from) {}
+    /** In front of the name of a bonus to Armor Class that a script gave for a while. */
+    public static final String ARMOR_BONUS = "armor_bonus:";
+    static final long NEVER = -1_000_000L;
 
     private boolean created = false;
     private CharacterBuild build = new CharacterBuild();
@@ -65,34 +58,39 @@ public class CharacterSheet {
     private final Map<Pool, Integer> spent = new HashMap<>();
 
     /** Spells and powers at work on this player, by icon name. */
-    private final Map<String, Buff> buffs = new HashMap<>();
+    private final TimedBonuses buffs = new TimedBonuses();
     private boolean flightGranted = false;
 
     private long lastShortRestTick = NEVER;
     private long lastLongRestTick = NEVER;
+    private long lastAllAtOnceTick = NEVER;
     private boolean starterFocus;
+    /** Magic items this character is attuned to, the oldest first. */
+    private final Attunements attuned = new Attunements();
     /** Levels this player had before starting over. Up to here they cost nothing. */
     private int earnedLevel;
-    /** Gifts that work by themselves, but not now because the player wants to keep them. */
-    private final Set<String> switchedOff = new HashSet<>();
+    /** Gifts that wait until the player turns them on. The others start switched on. */
+    private static final Set<String> OFF_AT_FIRST = Set.of("darkvision");
+    /** Gifts the player changed from how they start. */
+    private final Set<String> switched = new HashSet<>();
     private int sleeplessDays;
+    /** How far things are on their way back, by the names in {@code Cooldowns}. */
+    private final Map<String, Integer> cooldowns = new HashMap<>();
+    private boolean cooldownsWaiting;
+    /** What scripts want to remember about this character. */
+    private final Map<String, Integer> numbers = new HashMap<>();
+    /** The look this player gave all of their magic, or null for what each spell looks like. */
+    private Look magicLook;
 
     // Only meaningful within a session (never saved)
     private final Map<String, Long> lastUse = new HashMap<>();
     private UUID vexTargetUuid = null;
     private UUID markedTargetUuid = null;
-    private int swingTargetId = -1;
-    private long swingTick = NEVER;
-    private float swingStrength = 0.0f;
+    private final Swing swing = new Swing();
     private long lastCastTick = NEVER;
 
-    private boolean downed = false;
-    private int deathSuccesses = 0;
-    private int deathFailures = 0;
-    private long lastDeathFailure = NEVER; // not saved
+    private final Dying dying = new Dying();
 
-    private boolean diceInChat = false;
-    private boolean dicePictures = true;
     private final DiceTray dice = new DiceTray();
 
     // --- Backwards-clock-safe timer helpers ---
@@ -115,7 +113,7 @@ public class CharacterSheet {
     // --- Buffs ---
 
     public void setBuff(String id, long until, int power, UUID concentratingPlayer) {
-        buffs.put(id, new Buff(until, power, concentratingPlayer));
+        buffs.set(id, until, power, concentratingPlayer);
     }
 
     public void setBuff(String id, long until) {
@@ -128,45 +126,40 @@ public class CharacterSheet {
     }
 
     public boolean hasBuff(String id, long now) {
-        Buff b = buffs.get(id);
-        return b != null && isTimerActive(b.until, now, MAX_BUFF_TICKS);
+        return buffs.has(id, now);
     }
 
     public long buffUntil(String id) {
-        Buff b = buffs.get(id);
-        return b == null ? 0 : b.until;
+        return buffs.until(id);
     }
 
     public int buffPower(String id) {
-        Buff b = buffs.get(id);
-        return b == null ? 0 : b.power;
+        return buffs.power(id);
     }
 
     /** @return whether it was there */
     public boolean endBuff(String id) {
-        return buffs.remove(id) != null;
+        return buffs.end(id);
     }
 
     /** The player whose concentration keeps it up, or null. */
     public UUID buffFrom(String id) {
-        Buff b = buffs.get(id);
-        return b == null ? null : b.from;
+        return buffs.from(id);
     }
 
     /** Ends what depends on the concentration of players who no longer keep it up. */
     public boolean endBuffsFrom(Predicate<UUID> gone) {
-        return buffs.values().removeIf(b -> b.from != null && gone.test(b.from));
+        return buffs.endFrom(gone);
     }
 
     /** Ends what this player's concentration kept up. */
     public boolean endBuffsFrom(UUID concentratingPlayer) {
-        return buffs.values().removeIf(b -> concentratingPlayer.equals(b.from));
+        return buffs.endFrom(concentratingPlayer::equals);
     }
 
     /** Every buff still running. Forgets the rest. */
     public Set<String> activeBuffs(long now) {
-        buffs.values().removeIf(b -> !isTimerActive(b.until, now, MAX_BUFF_TICKS));
-        return Set.copyOf(buffs.keySet());
+        return buffs.active(now);
     }
 
     /** Things that work only so often: true, and the wait starts, when enough time passed since the last use. */
@@ -179,6 +172,15 @@ public class CharacterSheet {
     /** Whether {@link #tryUse} would say yes, without using it. */
     public boolean isReady(String id, long now, int waitTicks) {
         return isCooldownReady(lastUse.getOrDefault(id, NEVER), now, Tuning.wait(id, waitTicks));
+    }
+
+    public int getNumber(String id) {
+        return numbers.getOrDefault(id, 0);
+    }
+
+    public void setNumber(String id, int value) {
+        if (value == 0) numbers.remove(id);
+        else numbers.put(id, value);
     }
 
     /** See {@link CharacterBuild#value}. */
@@ -269,19 +271,26 @@ public class CharacterSheet {
     }
 
     public boolean isOn(String gift) {
-        return !switchedOff.contains(gift);
+        return switched.contains(gift) == OFF_AT_FIRST.contains(gift);
     }
 
     /** @return whether it is on now */
     public boolean flip(String gift) {
-        return switchedOff.remove(gift) || !switchedOff.add(gift);
+        if (!switched.remove(gift)) switched.add(gift);
+        return isOn(gift);
+    }
+
+    /** How far, in blocks, this character sees in the dark in black and white right now. 0 when it doesn't. */
+    public int darkvision(long now) {
+        if (hasBuff("true_seeing", now) || isOn("darkvision") && build.seesColoursInDark()) return 0;
+        int own = isOn("darkvision") ? build.darkvision() : 0;
+        return hasBuff("darkvision", now) ? Math.max(own, 45) : own;
     }
 
     /** Back to having no character. @param keepLevels the new one may grow to the same level for free */
     public void startOver(boolean keepLevels) {
         CharacterSheet fresh = new CharacterSheet();
-        fresh.diceInChat = diceInChat;
-        fresh.dicePictures = dicePictures;
+        fresh.magicLook = magicLook;
         fresh.flightGranted = flightGranted;
         if (keepLevels) {
             fresh.earnedLevel = Math.max(earnedLevel, build.level);
@@ -296,26 +305,47 @@ public class CharacterSheet {
         System.arraycopy(getMaxSpellSlots(), 0, currentSpellSlots, 0, 9);
     }
 
+    // --- Attunement ---
+
+    public boolean isAttuned(UUID item) {
+        return attuned.has(item);
+    }
+
+    public int attunements() {
+        return attuned.count();
+    }
+
+    /** @return the names of older items that had to make room */
+    public List<String> attune(UUID item, String name, int limit) {
+        return attuned.add(item, name, limit);
+    }
+
     // --- Rests ---
 
     public void completeShortRest() {
-        for (Pool p : Pool.values()) regain(p, p.shortRestGain(build));
-        if (getCharacterClass().getCaster() == CharacterClass.Caster.PACT) restoreSlots();
+        for (Pool p : Pool.values()) if (p.kind().onShortRest()) regain(p, p.shortRestGain(build));
+        if (getCharacterClass().getCaster() == CharacterClass.Caster.PACT && Recovers.SPELL_SLOTS.onShortRest()) restoreSlots();
+        if (!Recovers.CLASS_FEATURES.onShortRest()) return;
         if (max(Pool.SORCERY_POINTS) - left(Pool.SORCERY_POINTS) >= Math.max(1, build.level / 2) && spend(Pool.SORCEROUS_RESTORATION, 1)) regain(Pool.SORCERY_POINTS, build.level / 2);
         if (build.has("tireless")) setExhaustionLevel(exhaustionLevel - 1);
         freeCastsUsed.removeAll(build.picks("class.signature"));
     }
 
     public void completeLongRest() {
-        this.hitDiceRemaining = build.level;
-        this.exhaustionLevel = Math.max(0, this.exhaustionLevel - 1);
-        restoreSlots();
-        spent.clear();
-        this.freeCastsUsed.clear();
-        if (getSpecies().has("resourceful")) {
-            this.heroicInspiration = true;
-        }
+        recover(kind -> true);
         clearDownedState();
+    }
+
+    /** Brings back everything of these kinds. */
+    public void recover(Predicate<Recovers> which) {
+        if (which.test(Recovers.HIT_DICE)) {
+            this.hitDiceRemaining = build.level;
+            this.exhaustionLevel = Math.max(0, this.exhaustionLevel - 1);
+        }
+        if (which.test(Recovers.SPELL_SLOTS)) restoreSlots();
+        spent.keySet().removeIf(p -> which.test(p.kind()));
+        freeCastsUsed.removeIf(id -> which.test(build.freeSpellKind(id)));
+        if (which.test(Recovers.SPECIES_TRAITS) && getSpecies().has("resourceful")) this.heroicInspiration = true;
     }
 
     public boolean spendHitDie() {
@@ -323,6 +353,26 @@ public class CharacterSheet {
         hitDiceRemaining--;
         return true;
     }
+
+    public void regainHitDice(int n) {
+        hitDiceRemaining = Math.min(build.level, hitDiceRemaining + n);
+    }
+
+    /** Spells whose free casting is spent. */
+    public Set<String> freeCastsUsed() {
+        return freeCastsUsed;
+    }
+
+    public Map<String, Integer> cooldowns() {
+        return cooldowns;
+    }
+
+    /** Paused, by a fight or because the character is down. */
+    public boolean areCooldownsWaiting() { return cooldownsWaiting; }
+    public void setCooldownsWaiting(boolean waiting) { this.cooldownsWaiting = waiting; }
+
+    public Look getMagicLook() { return magicLook; }
+    public void setMagicLook(Look look) { this.magicLook = look; }
 
     // --- Derived 5E Stats ---
     public int getAbilityScore(Ability ability) {
@@ -347,7 +397,7 @@ public class CharacterSheet {
     }
 
     public boolean isSaveProficient(Ability ability) {
-        return getCharacterClass().getSavingThrowProficiencies().contains(ability) || build.has("disciplined_survivor")
+        return getCharacterClass().getSavingThrowProficiencies().contains(ability) || build.has("disciplined_survivor") || build.perks().stream().anyMatch(p -> p.saves().contains(ability))
                 || build.has("slippery_mind") && (ability == Ability.WIS || ability == Ability.CHA);
     }
 
@@ -366,7 +416,7 @@ public class CharacterSheet {
     }
 
     public int[] getMaxSpellSlots() {
-        return getCharacterClass().slots(build.level);
+        return build.clazz == null ? new int[9] : build.slots();
     }
 
     public int getSpellSaveDc(String spellId) {
@@ -417,7 +467,7 @@ public class CharacterSheet {
 
     /** Whether a Divine Intervention is waiting that can pay for this spell. */
     public boolean hasDivineIntervention(SpellDef spell) {
-        return buffs.containsKey("divine_intervention") && (spell.level() <= 5 || build.has("greater_intervention"));
+        return buffs.isSet("divine_intervention") && (spell.level() <= 5 || build.has("greater_intervention"));
     }
 
     /** What death takes away. */
@@ -449,7 +499,7 @@ public class CharacterSheet {
     /** Whether casting this again carries on with what already runs, for free. Also when it came from a scroll. */
     public boolean goesOn(String spellId) {
         SpellDef spell = SpellRegistry.get(spellId);
-        return spell != null && spellId.equals(concentratingSpellId) && (buffs.containsKey(spell.againKey()) || SpellCastingEngine.ENDS_ITSELF.contains(spell.icon()) || SpellCastingEngine.MOVES.contains(spell.icon()));
+        return spell != null && spellId.equals(concentratingSpellId) && (buffs.isSet(spell.againKey()) || spell.has(SpellDef.Trait.ENDS_ON_RECAST) || spell.has(SpellDef.Trait.MOVABLE));
     }
 
     public boolean knowsSpell(String spellId) {
@@ -458,15 +508,11 @@ public class CharacterSheet {
 
     // --- Death Saves ---
     public void enterDownedState() {
-        this.downed = true;
-        this.deathSuccesses = 0;
-        this.deathFailures = 0;
+        dying.start(true);
     }
 
     public void clearDownedState() {
-        this.downed = false;
-        this.deathSuccesses = 0;
-        this.deathFailures = 0;
+        dying.start(false);
     }
 
     // --- Getters & Setters ---
@@ -520,34 +566,29 @@ public class CharacterSheet {
     public void setSleeplessDays(int days) { this.sleeplessDays = days; }
     public long getLastLongRestTick() { return lastLongRestTick; }
     public void setLastLongRestTick(long t) { this.lastLongRestTick = t; }
+    /** When everything last returned that returns every few minutes. */
+    public long getLastAllAtOnceTick() { return lastAllAtOnceTick; }
+    public void setLastAllAtOnceTick(long t) { this.lastAllAtOnceTick = t; }
     public long getLastCastTick() { return lastCastTick; }
     public void setLastCastTick(long t) { this.lastCastTick = t; }
 
     /** Remembers which creature the player swung at, so sweeps and Cleave don't count as full weapon hits. */
     public void beginSwing(int targetEntityId, long nowTick, float strength) {
-        this.swingTargetId = targetEntityId;
-        this.swingTick = nowTick;
-        this.swingStrength = strength;
+        swing.begin(targetEntityId, nowTick, strength);
     }
 
     /** Returns the swing strength (0..1) if this creature is the current swing's target, else -1. One use per swing. */
     public float consumeSwing(int entityId, long nowTick) {
-        if (swingTargetId != entityId || swingTick != nowTick) return -1.0f;
-        swingTargetId = -1;
-        return swingStrength;
+        return swing.consume(entityId, nowTick);
     }
 
-    public boolean isDowned() { return downed; }
-    public int getDeathSuccesses() { return deathSuccesses; }
-    public void setDeathSuccesses(int n) { this.deathSuccesses = Math.max(0, Math.min(3, n)); }
-    public int getDeathFailures() { return deathFailures; }
-    public long getLastDeathFailure() { return lastDeathFailure; }
-    public void setLastDeathFailure(long tick) { this.lastDeathFailure = tick; }
-    public void setDeathFailures(int n) { this.deathFailures = Math.max(0, Math.min(3, n)); }
-    public boolean isDiceInChat() { return diceInChat; }
-    public void setDiceInChat(boolean shown) { this.diceInChat = shown; }
-    public boolean hasDicePictures() { return dicePictures; }
-    public void setDicePictures(boolean shown) { this.dicePictures = shown; }
+    public boolean isDowned() { return dying.downed; }
+    public int getDeathSuccesses() { return dying.successes; }
+    public void setDeathSuccesses(int n) { dying.successes = Math.max(0, Math.min(3, n)); }
+    public int getDeathFailures() { return dying.failures; }
+    public long getLastDeathFailure() { return dying.lastFailure; }
+    public void setLastDeathFailure(long tick) { dying.lastFailure = tick; }
+    public void setDeathFailures(int n) { dying.failures = Math.max(0, Math.min(3, n)); }
     public DiceTray dice() { return dice; }
 
     // --- NBT Serialization ---
@@ -568,28 +609,26 @@ public class CharacterSheet {
         CompoundTag spentTag = new CompoundTag();
         spent.forEach((pool, uses) -> spentTag.putInt(pool.name(), uses));
         tag.put("Spent", spentTag);
-        CompoundTag buffsTag = new CompoundTag();
-        buffs.forEach((id, b) -> {
-            CompoundTag one = new CompoundTag();
-            one.putLong("Until", b.until);
-            one.putInt("Power", b.power);
-            if (b.from != null) one.putUUID("From", b.from);
-            buffsTag.put(id, one);
-        });
-        tag.put("Buffs", buffsTag);
+        buffs.save(tag);
         tag.putBoolean("FlightGranted", flightGranted);
         tag.putLong("ShortRestTick", lastShortRestTick);
         tag.putLong("LongRestTick", lastLongRestTick);
+        tag.putLong("AllAtOnceTick", lastAllAtOnceTick);
 
-        tag.putBoolean("Downed", downed);
-        tag.putInt("DeathSuccesses", deathSuccesses);
-        tag.putInt("DeathFailures", deathFailures);
+        dying.save(tag);
         tag.putBoolean("StarterFocus", starterFocus);
         tag.putInt("EarnedLevel", earnedLevel);
-        tag.putString("SwitchedOff", String.join(" ", switchedOff));
+        tag.putString("SwitchedOff", String.join(" ", switched));
         tag.putInt("SleeplessDays", sleeplessDays);
-        tag.putBoolean("DiceInChat", diceInChat);
-        tag.putBoolean("HideDice", !dicePictures);
+        attuned.save(tag);
+        CompoundTag cooldownsTag = new CompoundTag();
+        cooldowns.forEach(cooldownsTag::putInt);
+        tag.put("Cooldowns", cooldownsTag);
+        CompoundTag numbersTag = new CompoundTag();
+        numbers.forEach(numbersTag::putInt);
+        tag.put("Numbers", numbersTag);
+        tag.putBoolean("CooldownsWaiting", cooldownsWaiting);
+        if (magicLook != null) tag.putString("MagicLook", magicLook.id());
         return tag;
     }
 
@@ -615,26 +654,27 @@ public class CharacterSheet {
         this.spent.clear();
         CompoundTag spentTag = tag.getCompound("Spent");
         for (Pool p : Pool.values()) if (spentTag.getInt(p.name()) > 0) spent.put(p, spentTag.getInt(p.name()));
-        this.buffs.clear();
-        CompoundTag buffsTag = tag.getCompound("Buffs");
-        for (String id : buffsTag.getAllKeys()) {
-            CompoundTag one = buffsTag.getCompound(id);
-            buffs.put(id, new Buff(one.getLong("Until"), one.getInt("Power"), one.hasUUID("From") ? one.getUUID("From") : null));
-        }
+        this.buffs.load(tag);
         this.flightGranted = tag.getBoolean("FlightGranted");
         this.lastShortRestTick = tag.contains("ShortRestTick") ? tag.getLong("ShortRestTick") : NEVER;
         this.lastLongRestTick = tag.contains("LongRestTick") ? tag.getLong("LongRestTick") : NEVER;
+        this.lastAllAtOnceTick = tag.contains("AllAtOnceTick") ? tag.getLong("AllAtOnceTick") : NEVER;
 
-        this.downed = tag.getBoolean("Downed");
-        this.deathSuccesses = tag.getInt("DeathSuccesses");
-        this.deathFailures = tag.getInt("DeathFailures");
+        this.dying.load(tag);
         this.starterFocus = tag.getBoolean("StarterFocus");
         this.earnedLevel = tag.getInt("EarnedLevel");
-        this.switchedOff.clear();
-        for (String id : tag.getString("SwitchedOff").split(" ")) if (!id.isEmpty()) switchedOff.add(id);
+        this.switched.clear();
+        for (String id : tag.getString("SwitchedOff").split(" ")) if (!id.isEmpty()) switched.add(id);
         this.sleeplessDays = tag.getInt("SleeplessDays");
-        this.diceInChat = tag.getBoolean("DiceInChat");
-        this.dicePictures = !tag.getBoolean("HideDice");
+        this.attuned.load(tag);
+        this.cooldowns.clear();
+        CompoundTag cooldownsTag = tag.getCompound("Cooldowns");
+        for (String id : cooldownsTag.getAllKeys()) cooldowns.put(id, cooldownsTag.getInt(id));
+        this.numbers.clear();
+        CompoundTag numbersTag = tag.getCompound("Numbers");
+        for (String id : numbersTag.getAllKeys()) numbers.put(id, numbersTag.getInt(id));
+        this.cooldownsWaiting = tag.getBoolean("CooldownsWaiting");
+        this.magicLook = tag.contains("MagicLook") ? Look.byId(tag.getString("MagicLook")) : null;
         if (created) Choices.prune(build); // spells and options that a newer version of the mod renamed or dropped
     }
 

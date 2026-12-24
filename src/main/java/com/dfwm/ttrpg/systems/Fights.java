@@ -29,7 +29,7 @@ public final class Fights {
         return ago >= 0 && ago < 20L * TtrpgConfig.FIGHT_SECONDS.get();
     }
 
-    static void forget(ServerPlayer p) {
+    public static void forget(ServerPlayer p) {
         LAST.remove(p.getUUID());
     }
 

@@ -1,8 +1,6 @@
 package com.dfwm.ttrpg.rules;
 
 import java.util.Random;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Pure 5E dice engine.
@@ -10,8 +8,6 @@ import java.util.regex.Pattern;
  * Death Saves, Hit Dice healing, Spells, Class Features, and optional average-matched weapon dice.
  */
 public final class DiceEngine {
-    private static final Pattern DICE_EXPR = Pattern.compile("^\\s*(\\d+)d(\\d+)\\s*([+-]\\s*\\d+)?\\s*$", Pattern.CASE_INSENSITIVE);
-
     public record D20Result(
             int chosenDie,
             int secondDie,
@@ -23,6 +19,11 @@ public final class DiceEngine {
     ) {
         public boolean isCritical(int critThreshold) {
             return chosenDie >= critThreshold;
+        }
+
+        /** Something else is added to the roll. */
+        public D20Result plus(int bonus) {
+            return bonus == 0 ? this : new D20Result(chosenDie, secondDie, mode, modifier + bonus, exhaustionPenalty, halflingRerolled, total + bonus);
         }
 
         public boolean isNat20() {
@@ -91,23 +92,6 @@ public final class DiceEngine {
             sum += rolls[i];
         }
         return new DiceResult(safeCount, safeSides, flatBonus, rolls, Math.max(0, sum));
-    }
-
-    /**
-     * Rolls a standard dice expression such as "2d6+3", "8d6", or "1d10-1".
-     */
-    public static DiceResult rollExpression(String expr, Random rng) {
-        Matcher m = DICE_EXPR.matcher(expr);
-        if (!m.matches()) {
-            throw new IllegalArgumentException("Invalid dice expression: " + expr);
-        }
-        int count = Integer.parseInt(m.group(1));
-        int sides = Integer.parseInt(m.group(2));
-        int bonus = 0;
-        if (m.group(3) != null) {
-            bonus = Integer.parseInt(m.group(3).replaceAll("\\s+", ""));
-        }
-        return rollDice(count, sides, bonus, rng);
     }
 
     /**

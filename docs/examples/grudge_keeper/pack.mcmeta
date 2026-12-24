@@ -1,0 +1,6 @@
+{
+  "pack": {
+    "pack_format": 15,
+    "description": "Example addon with a script for driedfishwatermelon's ttrpg core. Needs KubeJS"
+  }
+}

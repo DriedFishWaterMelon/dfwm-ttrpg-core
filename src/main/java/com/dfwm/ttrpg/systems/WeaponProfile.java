@@ -79,7 +79,7 @@ public record WeaponProfile(WeaponMastery mastery, boolean finesse) {
     }
 
     /** Nothing that was made for hitting: an empty hand, but also bread or a torch. */
-    static boolean isBare(ItemStack stack) {
+    public static boolean isBare(ItemStack stack) {
         return stack.isEmpty() || !(stack.getItem() instanceof ProjectileWeaponItem) && of(stack).mastery() == null
                 && !stack.getAttributeModifiers(EquipmentSlot.MAINHAND).containsKey(Attributes.ATTACK_DAMAGE);
     }
@@ -91,7 +91,7 @@ public record WeaponProfile(WeaponMastery mastery, boolean finesse) {
         return Math.max(0.6, Math.min(2, VANILLA_SWORD_SPEED / Math.max(0.1, speed)));
     }
 
-    private static double attackSpeed(ItemStack stack) {
+    public static double attackSpeed(ItemStack stack) {
         double speed = 4.0;
         for (AttributeModifier mod : stack.getAttributeModifiers(EquipmentSlot.MAINHAND).get(Attributes.ATTACK_SPEED)) {
             if (mod.getOperation() == AttributeModifier.Operation.ADDITION) speed += mod.getAmount();

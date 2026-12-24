@@ -4,7 +4,7 @@ import com.dfwm.ttrpg.fx.Fx;
 import com.dfwm.ttrpg.fx.Look;
 import com.dfwm.ttrpg.sheet.CharacterSheet;
 import com.dfwm.ttrpg.sheet.PlayerSheetCapability;
-import com.dfwm.ttrpg.systems.CombatAndRestEngine;
+import com.dfwm.ttrpg.systems.Downed;
 import com.dfwm.ttrpg.systems.Harm;
 import com.dfwm.ttrpg.systems.Invites;
 import com.dfwm.ttrpg.systems.Pulses;
@@ -40,6 +40,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.BlockSnapshot;
 import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.Comparator;
 import java.util.HashMap;
@@ -48,7 +49,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /** Spells that change the world or the caster's place in it, instead of hurting or healing. */
-final class UtilitySpells {
+public final class UtilitySpells {
     private static final String HOME = "dfwm_ttrpg_teleport_home";
     /** When each player last died, so that they can be called back. */
     private static final Map<UUID, Long> DIED = new HashMap<>();
@@ -57,7 +58,7 @@ final class UtilitySpells {
 
     /** Why this spell would do nothing right now, or null. */
     static String whyNot(ServerPlayer p, SpellDef s) {
-        return switch (s.icon()) {
+        return switch (s.shortId()) {
             case "elementalism", "prestidigitation" -> flame(p, s.range()) != null ? null : "Look at a campfire, candle or fire.";
             case "continual_flame" -> torchSpot(p, s.range()) != null ? null : "No room for a torch there.";
             case "passwall" -> behindWall(p, s.range()) != null ? null : "No open space behind that wall.";
@@ -74,7 +75,7 @@ final class UtilitySpells {
         ServerPlayer p = c.caster();
         ServerLevel level = p.serverLevel();
         SpellDef s = c.spell();
-        switch (s.icon()) {
+        switch (s.shortId()) {
             case "elementalism", "prestidigitation" -> toggle(p, flame(p, c.range()));
             case "thaumaturgy" -> {
                 List<BlockPos> doors = BlockPos.betweenClosedStream(p.blockPosition().offset(-9, -3, -9), p.blockPosition().offset(9, 3, 9)).map(BlockPos::immutable)
@@ -151,6 +152,11 @@ final class UtilitySpells {
     }
 
     /** Places a block the way a player would, so that protected land stays protected. */
+    /** @param block a name, also from other mods */
+    public static boolean put(ServerPlayer p, BlockPos pos, ResourceLocation block) {
+        return ForgeRegistries.BLOCKS.containsKey(block) && p.mayInteract(p.level(), pos) && place(p, pos, ForgeRegistries.BLOCKS.getValue(block).defaultBlockState());
+    }
+
     static boolean place(ServerPlayer p, BlockPos pos, BlockState state) {
         if (!p.mayBuild()) return false; // adventure mode
         BlockSnapshot before = BlockSnapshot.create(p.level().dimension(), p.level(), pos);
@@ -194,10 +200,10 @@ final class UtilitySpells {
     }
 
     private static void move(ServerPlayer p, ServerLevel to, Vec3 at) {
-        Fx.burst(p.level(), p.getBoundingBox().getCenter(), 1.2, Look.FORCE);
+        Fx.burst(p.level(), p.getBoundingBox().getCenter(), 1.2, Look.ARCANE);
         p.teleportTo(to, at.x, at.y, at.z, p.getYRot(), p.getXRot());
         p.fallDistance = 0;
-        Fx.burst(to, at.add(0, 1, 0), 1.2, Look.FORCE);
+        Fx.burst(to, at.add(0, 1, 0), 1.2, Look.ARCANE);
         Fx.sound(p, "teleport");
     }
 
@@ -259,7 +265,7 @@ final class UtilitySpells {
         LivingEntity aimed = SpellCastingEngine.findTarget(p, s.range(), SpellEffects::isDowned);
         if (aimed instanceof ServerPlayer down) return down;
         long now = p.server.overworld().getGameTime();
-        int within = s.icon().equals("resurrection") ? 72000 : 12000;
+        int within = s.shortId().equals("resurrection") ? 72000 : 12000;
         return p.server.getPlayerList().getPlayers().stream().filter(o -> o != p && o.isAlive() && DIED.containsKey(o.getUUID()) && now - DIED.get(o.getUUID()) < within)
                 .max(Comparator.comparingLong(o -> DIED.get(o.getUUID()))).orElse(null);
     }
@@ -270,7 +276,7 @@ final class UtilitySpells {
     }
 
     private static String raise(Cast c, ServerPlayer dead) {
-        boolean full = c.spell().icon().equals("resurrection");
+        boolean full = c.spell().shortId().equals("resurrection");
         if (!SpellEffects.isDowned(dead)) {
             ServerLevel to = c.caster().serverLevel();
             Vec3 at = c.caster().position();
@@ -284,7 +290,7 @@ final class UtilitySpells {
             return dead.getGameProfile().getName() + (back ? " is back" : " is asked to return");
         }
         DIED.remove(dead.getUUID());
-        PlayerSheetCapability.get(dead).filter(CharacterSheet::isDowned).ifPresent(sheet -> CombatAndRestEngine.getUp(dead, sheet, 1, "Life returns to you."));
+        PlayerSheetCapability.get(dead).filter(CharacterSheet::isDowned).ifPresent(sheet -> Downed.getUp(dead, sheet, 1, "Life returns to you."));
         if (full) dead.setHealth(dead.getMaxHealth());
         Fx.column(dead.level(), dead.position(), 1, Look.HOLY);
         return dead.getGameProfile().getName() + " is back";

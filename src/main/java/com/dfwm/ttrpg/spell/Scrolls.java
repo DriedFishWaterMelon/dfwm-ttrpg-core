@@ -1,5 +1,6 @@
 package com.dfwm.ttrpg.spell;
 
+import com.dfwm.ttrpg.block.ScribeTable;
 import com.dfwm.ttrpg.config.TtrpgConfig;
 import com.dfwm.ttrpg.data.CharacterClass;
 import com.dfwm.ttrpg.fx.Fx;
@@ -13,6 +14,7 @@ import com.dfwm.ttrpg.sheet.CharacterSheet;
 import com.dfwm.ttrpg.sheet.PlayerRolls;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -39,7 +41,7 @@ public final class Scrolls {
     }
 
     private static boolean isOnList(CharacterSheet s, SpellDef spell) {
-        for (CharacterClass c : s.getCharacterClass().spellLists()) if (spell.classes().contains(c)) return true;
+        for (CharacterClass c : s.build().spellLists()) if (spell.classes().contains(c)) return true;
         return s.knowsSpell(spell.id());
     }
 
@@ -48,7 +50,7 @@ public final class Scrolls {
         if (!TtrpgConfig.SCROLLS_CAN_FAIL.get()) return true;
         int dc = 10 + spell.level();
         s.dice().open();
-        DiceEngine.D20Result roll = copying ? PlayerRolls.skill(s, Skill.ARCANA, p.level().getGameTime(), RNG)
+        DiceEngine.D20Result roll = copying ? PlayerRolls.skill(p, s, Skill.ARCANA, p.level().getGameTime(), RNG)
                 : s.dice().add(DiceEngine.rollD20(RollMode.NORMAL, s.getAbilityMod(s.build().castingAbility(spell.id())), s.getExhaustionLevel(), s.getSpecies().has("luck"), RNG));
         ModNetwork.sendDiceFeed(p, s, roll.format(copying ? "Arcana" : "Reading the scroll", dc));
         return roll.total() >= dc;
@@ -65,7 +67,7 @@ public final class Scrolls {
             tell(p, "Only those who can learn " + spell.name() + " can read this scroll.");
             return false;
         }
-        if (spell.icon().equals("teleport") && (p.isShiftKeyDown() || !UtilitySpells.hasHome(p))) {
+        if (spell.shortId().equals("teleport") && (p.isShiftKeyDown() || !UtilitySpells.hasHome(p))) {
             UtilitySpells.rememberPlace(p);
             tell(p, "The scroll will bring you back to this place. It isn't used up yet.");
             return false;
@@ -80,7 +82,7 @@ public final class Scrolls {
             tell(p, "The words slip away and the scroll turns to dust.");
             return true;
         }
-        return SpellCastingEngine.castScroll(p, s, spell);
+        return SpellCastingEngine.castScroll(p, s, spell, spell.level());
     }
 
     // --- Learning ---
@@ -95,14 +97,14 @@ public final class Scrolls {
         return null;
     }
 
-    private static Materials.Cost ink(SpellDef spell) {
+    public static Materials.Cost ink(SpellDef spell) {
         return new Materials.Cost("minecraft:lapis_lazuli", 2 * Math.max(1, spell.level()), true);
     }
 
     /** @return whether the scroll is used up */
     public static boolean copy(ServerPlayer p, CharacterSheet s, ItemStack scroll) {
         SpellDef spell = SpellRegistry.get(SpellScroll.spellId(scroll));
-        String whyNot = spell == null ? "The writing makes no sense." : whyNotCopy(p, s, spell);
+        String whyNot = spell == null ? "The writing makes no sense." : ScribeTable.isMissing(p) ? "Learn it at a Scribe's Table." : whyNotCopy(p, s, spell);
         if (whyNot != null) {
             tell(p, whyNot);
             return false;
@@ -113,22 +115,34 @@ public final class Scrolls {
             return true;
         }
         s.build().learned().add(spell.id());
-        Fx.on(p, Look.FORCE);
+        Fx.on(p, Look.ARCANE);
         Fx.sound(p, "cast_force");
         tell(p, spell.name() + " is now in your spellbook. Prepare it on your character sheet.");
         ModNetwork.syncToPlayer(p, s);
         return true;
     }
 
+    /** At the table: learns this spell from a scroll the player carries. */
+    public static void learn(ServerPlayer p, CharacterSheet s, SpellDef spell) {
+        Inventory all = p.getInventory();
+        for (int i = 0; i < all.getContainerSize(); i++) {
+            ItemStack stack = all.getItem(i);
+            if (!SpellScroll.spellId(stack).equals(spell.id()) || !(stack.getItem() instanceof SpellScroll)) continue;
+            if (copy(p, s, stack) && !p.getAbilities().instabuild) stack.shrink(1);
+            return;
+        }
+        tell(p, "You have no scroll of " + spell.name() + ".");
+    }
+
     // --- Writing ---
 
-    private static List<Materials.Cost> paper(SpellDef spell) {
+    public static List<Materials.Cost> paper(SpellDef spell) {
         List<Materials.Cost> out = new ArrayList<>(List.of(new Materials.Cost("minecraft:paper", 1, true), new Materials.Cost("minecraft:ink_sac", 1, true)));
         if (TtrpgConfig.SPELLS_COST_MATERIALS.get()) out.addAll(spell.materials());
         return out;
     }
 
-    private static int experience(SpellDef spell) {
+    public static int experience(SpellDef spell) {
         return (int) Math.round(EXPERIENCE[spell.level()] * TtrpgConfig.SCROLL_COST_PERCENT.get() / 100.0);
     }
 
@@ -148,7 +162,7 @@ public final class Scrolls {
     }
 
     public static void write(ServerPlayer p, CharacterSheet s, SpellDef spell) {
-        String whyNot = whyNotWrite(p, s, spell);
+        String whyNot = ScribeTable.isMissing(p) ? "Write it at a Scribe's Table." : whyNotWrite(p, s, spell);
         if (whyNot != null) {
             tell(p, whyNot);
             return;

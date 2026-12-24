@@ -82,7 +82,7 @@ public final class Minions {
         raise(mob, Attributes.ATTACK_DAMAGE, power);
         mob.setHealth(mob.getMaxHealth());
         level.addFreshEntity(mob);
-        Fx.on(mob, Look.FORCE);
+        Fx.on(mob, Look.ARCANE);
         return mob;
     }
 
@@ -122,7 +122,7 @@ public final class Minions {
     /** Sends a summoned creature away, or gives an enchanted one its will back. */
     public static void release(Mob mob) {
         if (isSummoned(mob)) {
-            if (mob.isAlive()) Fx.burst(mob.level(), mob.getBoundingBox().getCenter(), 1, Look.FORCE);
+            if (mob.isAlive()) Fx.burst(mob.level(), mob.getBoundingBox().getCenter(), 1, Look.ARCANE);
             mob.discard();
             return;
         }

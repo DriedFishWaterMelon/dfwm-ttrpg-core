@@ -1,5 +1,6 @@
 package com.dfwm.ttrpg.client;
 
+import com.dfwm.ttrpg.config.Mine;
 import com.dfwm.ttrpg.config.Turns;
 import com.dfwm.ttrpg.data.Details;
 import com.dfwm.ttrpg.fx.ModSounds;
@@ -17,6 +18,7 @@ import net.minecraft.util.Mth;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -55,7 +57,7 @@ public abstract class PanelScreen extends Screen {
     private record Hit(String label, int x, int y, int w, int h, Pane pane, Runnable run) {}
 
     protected final Screen parent;
-    protected final int accent;
+    protected int accent;
     /** The book's corner and size, half of it (a page), and where the left and right pages have room. */
     protected int px, py, pw, ph, half, bodyY, bodyH, rightY, rightH;
     private int top;
@@ -112,13 +114,13 @@ public abstract class PanelScreen extends Screen {
         return List.of();
     }
 
-    /** The landscape behind the title. */
-    private String scene() {
+    /** The landscape behind the title, or null for plain paper. */
+    protected String scene() {
         for (Tab t : tabs()) {
             if (t.current()) return switch (t.label()) {
                 case "Species", "Traits" -> "forest";
                 case "Background" -> "village";
-                case "Class", "Spells" -> "castle";
+                case "Class", "Spells", "Write", "Learn" -> "castle";
                 case "Abilities", "Skills" -> "stones";
                 default -> "camp";
             };
@@ -156,7 +158,7 @@ public abstract class PanelScreen extends Screen {
 
     /** The help text may need more than one line, and the list starts below it. */
     private void measure() {
-        List<FormattedCharSequence> all = font.split(Component.literal(help()), half - PAD - 12);
+        List<FormattedCharSequence> all = font.split(Component.literal(Turns.words(help())), half - PAD - 12);
         helpLines = all.subList(0, Math.min(3, all.size()));
         bodyY = top + 22 + helpLines.size() * LINE + 3;
         bodyH = py + ph - FOOTER_H - bodyY;
@@ -169,7 +171,7 @@ public abstract class PanelScreen extends Screen {
 
     /** The sound of a turning page. */
     protected static void rustle() {
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.get("page"), 0.95f + (float) Math.random() * 0.1f, 0.5f));
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.get("page"), 0.95f + (float) Math.random() * 0.1f, Mine.PAGE_VOLUME.get() / 100f));
     }
 
     protected final void resetScroll(int pane) {
@@ -183,7 +185,8 @@ public abstract class PanelScreen extends Screen {
         mouseX = mx;
         mouseY = my;
         hits.clear();
-        g.fill(0, 0, width, height, 0xA0000000);
+        if (minecraft.level == null) renderDirtBackground(g);
+        else g.fill(0, 0, width, height, Mine.DIM_BEHIND.get() * 255 / 100 << 24);
         measure();
         drawTabs(g, false);
         Art.book(g, scene(), px, top, pw, py + ph - top);
@@ -325,6 +328,31 @@ public abstract class PanelScreen extends Screen {
         detail(g, icon, name, tag, description, traits, List.of());
     }
 
+    /** One of several small buttons in a row. @param on filled, because it is in use */
+    protected record Chip(String label, boolean on, Runnable run) {}
+
+    /** Rows of small buttons, with a title above unless it is null. */
+    protected final int chips(GuiGraphics g, String title, List<Chip> chips, int x, int y, int w) {
+        if (title != null) {
+            g.drawString(font, title, x, y, ModUiPalette.TEXT_MUTED, false);
+            y += 11;
+        }
+        int at = x;
+        for (Chip c : chips) {
+            int cw = Math.max(16, font.width(c.label) + 8);
+            if (at + cw > x + w && at > x) {
+                at = x;
+                y += 17;
+            }
+            boolean over = over(at, y, cw, 14);
+            Art.piece(g, c.on ? Art.Piece.MAIN : over ? Art.Piece.BUTTON_HOVER : Art.Piece.BUTTON, at, y, cw, 14, c.on ? accent : Art.WHITE);
+            g.drawString(font, c.label, at + (cw - font.width(c.label) + 1) / 2, y + 3, c.on ? ModUiPalette.PAPER : ModUiPalette.TEXT, false);
+            hit(c.label, at, y, cw, 14, c.run);
+            at += cw + 3;
+        }
+        return y + 20;
+    }
+
     /** A small button under the name. Without something to run it is only a remark. */
     protected record Press(String label, Runnable run) {}
 
@@ -400,7 +428,9 @@ public abstract class PanelScreen extends Screen {
 
     /** Where something clickable is, scrolled into view. For automated checks. */
     public int[] reveal(String label) {
-        for (Hit h : hits) {
+        List<Hit> best = new ArrayList<>(hits);
+        best.sort(Comparator.comparing(h -> !h.label().equals(label))); // the exact name first
+        for (Hit h : best) {
             if (!h.label().startsWith(label)) continue;
             int moved = 0;
             Pane p = h.pane();

@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "dfwm_ttrpg:potion_of_healing",
+    "dfwm_ttrpg:potion_of_greater_healing",
+    "dfwm_ttrpg:potion_of_superior_healing",
+    "dfwm_ttrpg:potion_of_supreme_healing",
+    "dfwm_ttrpg:wand_of_magic_missiles",
+    "dfwm_ttrpg:wand_of_fireballs",
+    "dfwm_ttrpg:staff_of_healing",
+    "dfwm_ttrpg:bag_of_holding",
+    "dfwm_ttrpg:goggles_of_night",
+    "dfwm_ttrpg:boots_of_elvenkind",
+    "dfwm_ttrpg:cloak_of_protection",
+    "dfwm_ttrpg:decanter_of_endless_water",
+    "dfwm_ttrpg:immovable_rod"
+  ]
+}

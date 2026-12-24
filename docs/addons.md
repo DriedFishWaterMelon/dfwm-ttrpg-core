@@ -1,6 +1,6 @@
 # Making addons
 
-An addon can bring its own spells, classes, subclasses, species, backgrounds and feats, or change ours. Most addons are only text files in a data pack. No programming needed.
+An addon can bring its own spells, classes, subclasses, species, backgrounds and feats, or change ours. Most addons are only text files in a data pack. No programming needed. For subclasses that do something of their own, a file can have a small script next to it: see [scripts.md](scripts.md).
 
 [examples/moonlit_paths](examples/moonlit_paths) is a complete small addon with one of each. Copy it and change it.
 
@@ -68,13 +68,22 @@ Use our short name and only write what should be different. This makes Fireball 
 | `materials` | Precious things it needs: `[{"item": "minecraft:diamond", "count": 1, "used_up": true}]`. An item, or a tag with `#` in front | none |
 | `needs_target` | Whether a `bolt` can only be cast at a creature. Without it, spells that would need an attack roll can be shot at nothing | automatic |
 | `lingering` | The target is hurt every 2 seconds until it resists | false |
+| `traits` | What it does differently from others of its shape, such as `["ray"]`, see below | none |
+| `model` | What flies or stands there: `fireball dart orb ice_shard meteor hail stone_spike tentacle vine thorn web sword spirit guardian skull`. In a `burst`, `meteor` and `hail` fall from the sky | none |
 | `potions` | `[{"potion": "minecraft:speed", "level": 2, "seconds": 20}]`, on everyone it helps or hits. Potions of other mods work too | none |
 | `temporary_hit_points` | An amount, for spells that help | 0 |
 | `summon` | `{"entity": "minecraft:wolf", "count": 2, "more_per_slot": 1}` | required for the shape `summon` |
 | `ability` | Always cast with this ability | the class decides |
-| `look` | Colours and sound: `fire frost lightning acid poison holy necrotic force psychic nature thunder stone shadow heal wind` | from the element |
+| `look` | Colours, effects and sound: `fire`, `frost` (white and blue), `lightning` (blue and white), `acid`, `poison` (green), `holy` (gold, also for protection), `necrotic` (cold green), `force` (red), `psychic` (pink, also for charms), `nature`, `thunder` (purple), `stone`, `shadow` (deep blue), `heal`, `wind`, `eldritch` (deep purple), `arcane` (teal, for everything else) | from the element |
 
 **Shapes:** `bolt` (one creature), `burst` (around the spot you look at), `cone`, `line`, `nova` (around you), `zone` (stays on the ground), `aura` (moves with you), `heal` (one ally or you), `heal_area`, `self`, `ally`, `allies`, `smite` (your next weapon hit), `teleport`, `summon`.
+
+**Traits:**
+- For a `bolt`: `ray` (a straight beam) and `appears` (nothing flies, it simply happens to the target).
+- For a `burst`: `explodes` (a real explosion).
+- For a `zone`: `slows`, `trap` (waits for the first enemy to step on it, then acts once) and `movable` (while you concentrate, casting it again moves it).
+- For anything with an area: `spares_bystanders` (leaves out villagers, golems and pets).
+- For anything with concentration: `ends_on_recast` (casting it again only ends it).
 
 **Times in descriptions:** write `{turn}`, `{burst}`, `{once}` or `{again}` and the player reads the time from the settings of the pack, such as "12 seconds".
 
@@ -107,13 +116,19 @@ A class works without a subclass.
 
 ## Subclasses, species, backgrounds and feats
 
-**Subclass:** `class`, `name`, `description`, `icon`, `features`. When a class has more than one subclass, the player chooses.
+**Subclass:** `class`, `name`, `description`, `icon`, `features`. At its subclass level the player is asked to choose, also when there is only one.
 
-**Species:** `name`, `description`, `icon`, `speed` (30 is normal), `hit_points_per_level`, `resistances`, `features`, `details` (a list of `name` and `text` for the creation window), and `traits`: abilities our own species have. You can use `darkvision`, `trance`, `fey_ancestry`, `luck`, `brave`, `resourceful`, `gnomish_cunning`, `stonecunning`, `adrenaline_rush`, `relentless_endurance`, `large_form`, `extra_skill`, `extra_feat`, `keen_senses`, `elven_lineage`, `gnomish_lineage`, `fiendish_legacy`, `dragon_ancestry` and `giant_ancestry`.
+Barbarians, fighters, monks and rogues have no magic of their own. A subclass can bring it, with spell slots for a third of the level:
+
+```json
+"casting": {"magic_ability": "int", "spell_lists": ["wizard"], "cantrips": {"3": 2, "10": 3}, "prepared_spells": {"3": 3, "4": 4, "7": 5}}
+```
+
+**Species:** `name`, `description`, `icon`, `speed` (30 is normal), `hit_points_per_level`, `resistances`, `features`, `details` (a list of `name` and `text` for the creation window), and `traits`: abilities our own species have. You can use `darkvision` (18 blocks; add `far_darkvision` for 36), `trance`, `fey_ancestry`, `luck`, `brave`, `resourceful`, `gnomish_cunning`, `stonecunning`, `adrenaline_rush`, `relentless_endurance`, `large_form`, `extra_skill`, `extra_feat`, `keen_senses`, `elven_lineage`, `gnomish_lineage`, `fiendish_legacy`, `dragon_ancestry` and `giant_ancestry`.
 
 **Background:** `name`, `icon`, `abilities` (usually three), `skills` (usually two) and `feat`: `alert`, `magic_initiate_cleric`, `magic_initiate_wizard`, `savage_attacker`, `skilled` or one of yours, such as `example:night_walker`.
 
-**Feat:** `name`, `description`, `icon` and `effects`, the same effects as for features below. Humans, everyone with `extra_feat` and Warlocks with Lessons of the First Ones can pick it, and backgrounds can bring it. Our own five feats can't be replaced, but a file in `numbers` changes their strength or switches them off (see [modpacks.md](modpacks.md)).
+**Feat:** `name`, `description`, `icon` and `effects`, the same effects as for features below. `kind` says where it is offered: `origin` (if left out), `general` (in place of ability bonuses; it brings one point), `fighting_style` or `epic_boon`. `abilities` lists what the point of a general feat or boon can go to. `needs` says who can take it: `{"score": ["str", "dex"], "magic": true, "armor": "medium", "shields": true}`, where one of the scores has to be 13. For origin feats: Humans, everyone with `extra_feat` and Warlocks with Lessons of the First Ones can pick it, and backgrounds can bring it. Our own five feats can't be replaced, but a file in `numbers` changes their strength or switches them off (see [modpacks.md](modpacks.md)).
 
 ## Features
 
@@ -141,6 +156,12 @@ A feature is something a class, subclass or species gives at a level:
 |---|---|
 | `resistance` | `damage`: one element or a list. Half damage |
 | `skills` | `skills`: one or a list |
+| `expertise` | `skills`: one or a list. Trained, or double the bonus where the character is trained already |
+| `saves` | `saves`: abilities whose saving throws are trained |
+| `armor_training` | `armor`: `light medium heavy`, `shields`: yes or no |
+| `masteries` | `count`: this many more weapon masteries |
+| `spell_range` | `blocks`: spells with a range of 3 or more reach this much further |
+| `steady_concentration` | Advantage on the saving throw that keeps concentration when hurt |
 | `speed` | `feet`: 10 is a third faster |
 | `hit_points` | `per_level` |
 | `critical_range` | `from`: 19 means a 19 or 20 is a critical hit |
@@ -154,6 +175,7 @@ A feature is something a class, subclass or species gives at a level:
 | `regain` | `heal` (amount), `every_seconds` |
 | `potion` | `potion`, `level`: works all the time |
 | `power` | A button in the feature wheel, see below |
+| `points` | Points without a button, for other powers to use with `shares`, or for a script. `id`, `uses`, `returns` |
 | `choice` | A question for the player, see below |
 
 Most effects can have a `when`: `below_half`, `unhurt`, `in_combat`, `out_of_combat`, `in_darkness`, `in_light`, `in_water`, `sneaking`, `no_armor`, `concentrating`, or the name of a power or spell that is running, such as `rage`. It doesn't work on `resistance`, `skills`, `speed`, `hit_points`, `critical_range`, `spells`, `power` and `choice`, because those are written on the character sheet.
@@ -166,6 +188,8 @@ Most effects can have a `when`: `below_half`, `unhurt`, `in_combat`, `out_of_com
 
 - What it costs, one of: `uses` (an amount) with `returns` (`long_rest`, `short_rest` or `one_per_short_rest`), `shares` (uses of another power, such as `focus`, `rage`, `channel_divinity`, `sorcery_points`) with `cost`, or `wait_seconds`.
 - What it does, any of: `cast` (written like a spell, it costs no slot; `slot_level` makes it stronger), `heal`, `temporary_hit_points`, `potions`, and `seconds`. With `seconds` the power counts as running, so other effects can use its name in `when`.
+- Or `"action": "script"`: a [script](scripts.md) says what it does. `"switch": true` in place of an action makes something the player turns on and off; it is on at first.
+- `uses` can also grow by level: `{"3": 4, "7": 5}` is 4 from level 3 and 5 from level 7.
 - `id`, `name`, `description` and `icon` come from the feature unless you write others.
 - `group`: powers with the same group share one slice of the feature wheel, which opens a wheel of its own. Use `metamagic`, `channel_divinity` or `wild_shape` to join ours, or any other text as the name of a new group. Powers that share `channel_divinity` or `wild_shape` join by themselves. A group with a single power is shown as a normal slice.
 
@@ -177,15 +201,19 @@ Most effects can have a `when`: `below_half`, `unhurt`, `in_combat`, `out_of_com
 ]}
 ```
 
+`count` can grow by level too: `{"3": 3, "7": 5}`. An option can hold any effects, also powers.
+
 ## When something goes wrong
 
 - A file with a mistake is skipped, and the rest still works. `/ttrpg addons` and the log say which file and why.
 - If an addon is removed, characters who need its class, species or background are kept as they are. They can be played again when it's back. An operator can use `/ttrpg reset <player>` to let someone start over.
 - Removing a single spell or subclass only removes that choice. The player picks again.
 
-## Addons with code
+## Addons with scripts or code
 
-When files are not enough, a Forge mod can add new kinds of effects, powers and spells. See [api.md](api.md).
+When files are not enough, add a script to the same folder. See [scripts.md](scripts.md). It needs the mod KubeJS.
+
+If you make a mod anyway, a Forge mod can add new kinds of effects, powers and spells. See [api.md](api.md).
 
 ## Rights
 

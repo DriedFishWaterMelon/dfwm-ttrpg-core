@@ -54,7 +54,7 @@ public record Feature(int level, String id, String name, String description, Str
             if (TRAITS.contains(c.id()) || c.id().contains(".file_")) {
                 for (String id : b.picks(c.id())) {
                     Choice.Option o = c.option(id);
-                    if (o != null) out.add(new Feature(0, o.name(), o.description(), o.icon()));
+                    if (o != null && OriginFeat.of(id) == null) out.add(new Feature(0, o.name(), o.description(), o.icon()));
                 }
             }
         }

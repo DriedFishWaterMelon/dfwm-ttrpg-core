@@ -9,8 +9,8 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.List;
 import java.util.function.Supplier;
 
-/** What a player just rolled, and what came of it, for the pictures at the side of the screen. */
-public record DiceS2CPacket(String text, List<Die> dice) {
+/** What a player just rolled, and what came of it. @param important also said when the player switched off everything about dice */
+public record DiceS2CPacket(String text, List<Die> dice, boolean important) {
     public static final int MOST = 60;
 
     public static void encode(DiceS2CPacket p, FriendlyByteBuf buf) {
@@ -20,10 +20,11 @@ public record DiceS2CPacket(String text, List<Die> dice) {
             b.writeByte(d.value());
             b.writeBoolean(d.counts());
         });
+        buf.writeBoolean(p.important);
     }
 
     public static DiceS2CPacket decode(FriendlyByteBuf buf) {
-        return new DiceS2CPacket(buf.readUtf(1000), buf.readList(b -> new Die(b.readUnsignedByte(), b.readUnsignedByte(), b.readBoolean())));
+        return new DiceS2CPacket(buf.readUtf(1000), buf.readList(b -> new Die(b.readUnsignedByte(), b.readUnsignedByte(), b.readBoolean())), buf.readBoolean());
     }
 
     public static void handle(DiceS2CPacket p, Supplier<NetworkEvent.Context> ctx) {

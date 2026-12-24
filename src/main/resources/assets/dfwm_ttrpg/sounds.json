@@ -1,212 +1,532 @@
 {
-  "cast_fire": {
-    "sounds": [
-      "dfwm_ttrpg:cast_fire"
-    ]
-  },
-  "cast_frost": {
-    "sounds": [
-      "dfwm_ttrpg:cast_frost"
-    ]
-  },
-  "cast_lightning": {
-    "sounds": [
-      "dfwm_ttrpg:cast_lightning"
-    ]
-  },
   "cast_acid": {
     "sounds": [
-      "dfwm_ttrpg:cast_acid"
+      {
+        "name": "minecraft:block.brewing_stand.brew",
+        "type": "event",
+        "volume": 0.9,
+        "pitch": 0.8
+      }
     ]
   },
-  "cast_poison": {
+  "cast_arcane": {
     "sounds": [
-      "dfwm_ttrpg:cast_poison"
+      {
+        "name": "minecraft:entity.evoker.cast_spell",
+        "type": "event",
+        "volume": 0.7,
+        "pitch": 1.15
+      }
     ]
   },
-  "cast_holy": {
+  "cast_eldritch": {
     "sounds": [
-      "dfwm_ttrpg:cast_holy"
+      {
+        "name": "minecraft:entity.warden.sonic_charge",
+        "type": "event",
+        "volume": 0.6,
+        "pitch": 1.2
+      }
     ]
   },
-  "cast_necrotic": {
+  "cast_fire": {
     "sounds": [
-      "dfwm_ttrpg:cast_necrotic"
+      {
+        "name": "minecraft:item.firecharge.use",
+        "type": "event",
+        "volume": 0.7,
+        "pitch": 0.8
+      }
     ]
   },
   "cast_force": {
     "sounds": [
-      "dfwm_ttrpg:cast_force"
+      {
+        "name": "minecraft:entity.evoker.cast_spell",
+        "type": "event",
+        "volume": 0.7,
+        "pitch": 0.9
+      }
     ]
   },
-  "cast_psychic": {
+  "cast_frost": {
     "sounds": [
-      "dfwm_ttrpg:cast_psychic"
-    ]
-  },
-  "cast_nature": {
-    "sounds": [
-      "dfwm_ttrpg:cast_nature"
-    ]
-  },
-  "cast_thunder": {
-    "sounds": [
-      "dfwm_ttrpg:cast_thunder"
-    ]
-  },
-  "cast_stone": {
-    "sounds": [
-      "dfwm_ttrpg:cast_stone"
-    ]
-  },
-  "cast_shadow": {
-    "sounds": [
-      "dfwm_ttrpg:cast_shadow"
+      {
+        "name": "minecraft:entity.player.hurt_freeze",
+        "type": "event",
+        "volume": 0.6,
+        "pitch": 0.7
+      }
     ]
   },
   "cast_heal": {
     "sounds": [
-      "dfwm_ttrpg:cast_heal"
+      {
+        "name": "minecraft:block.amethyst_block.resonate",
+        "type": "event",
+        "volume": 0.9,
+        "pitch": 1.2
+      }
+    ]
+  },
+  "cast_holy": {
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.resonate",
+        "type": "event",
+        "volume": 0.9,
+        "pitch": 0.9
+      }
+    ]
+  },
+  "cast_lightning": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.guardian.attack",
+        "type": "event",
+        "volume": 0.35,
+        "pitch": 1.6
+      }
+    ]
+  },
+  "cast_nature": {
+    "sounds": [
+      {
+        "name": "minecraft:block.roots.break",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.6
+      }
+    ]
+  },
+  "cast_necrotic": {
+    "sounds": [
+      {
+        "name": "minecraft:particle.soul_escape",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.7
+      }
+    ]
+  },
+  "cast_poison": {
+    "sounds": [
+      {
+        "name": "minecraft:block.brewing_stand.brew",
+        "type": "event",
+        "volume": 0.9,
+        "pitch": 0.6
+      }
+    ]
+  },
+  "cast_psychic": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.illusioner.prepare_mirror",
+        "type": "event",
+        "volume": 0.7,
+        "pitch": 1.2
+      }
+    ]
+  },
+  "cast_shadow": {
+    "sounds": [
+      {
+        "name": "minecraft:block.respawn_anchor.deplete",
+        "type": "event",
+        "volume": 0.35,
+        "pitch": 0.6
+      }
+    ]
+  },
+  "cast_stone": {
+    "sounds": [
+      {
+        "name": "minecraft:block.deepslate.break",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.6
+      }
+    ]
+  },
+  "cast_thunder": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.warden.sonic_charge",
+        "type": "event",
+        "volume": 0.6,
+        "pitch": 1.7
+      }
     ]
   },
   "cast_wind": {
     "sounds": [
-      "dfwm_ttrpg:cast_wind"
+      {
+        "name": "minecraft:entity.phantom.flap",
+        "type": "event",
+        "volume": 0.8,
+        "pitch": 0.7
+      }
     ]
   },
-  "hit_fire": {
+  "concentration_lost": {
     "sounds": [
-      "dfwm_ttrpg:hit_fire"
-    ]
-  },
-  "hit_frost": {
-    "sounds": [
-      "dfwm_ttrpg:hit_frost"
-    ]
-  },
-  "hit_lightning": {
-    "sounds": [
-      "dfwm_ttrpg:hit_lightning"
-    ]
-  },
-  "hit_acid": {
-    "sounds": [
-      "dfwm_ttrpg:hit_acid"
-    ]
-  },
-  "hit_poison": {
-    "sounds": [
-      "dfwm_ttrpg:hit_poison"
-    ]
-  },
-  "hit_holy": {
-    "sounds": [
-      "dfwm_ttrpg:hit_holy"
-    ]
-  },
-  "hit_necrotic": {
-    "sounds": [
-      "dfwm_ttrpg:hit_necrotic"
-    ]
-  },
-  "hit_force": {
-    "sounds": [
-      "dfwm_ttrpg:hit_force"
-    ]
-  },
-  "hit_psychic": {
-    "sounds": [
-      "dfwm_ttrpg:hit_psychic"
-    ]
-  },
-  "hit_nature": {
-    "sounds": [
-      "dfwm_ttrpg:hit_nature"
-    ]
-  },
-  "hit_thunder": {
-    "sounds": [
-      "dfwm_ttrpg:hit_thunder"
-    ]
-  },
-  "hit_stone": {
-    "sounds": [
-      "dfwm_ttrpg:hit_stone"
-    ]
-  },
-  "hit_shadow": {
-    "sounds": [
-      "dfwm_ttrpg:hit_shadow"
-    ]
-  },
-  "hit_heal": {
-    "sounds": [
-      "dfwm_ttrpg:hit_heal"
-    ]
-  },
-  "hit_wind": {
-    "sounds": [
-      "dfwm_ttrpg:hit_wind"
-    ]
-  },
-  "shield": {
-    "sounds": [
-      "dfwm_ttrpg:shield"
-    ]
-  },
-  "smite": {
-    "sounds": [
-      "dfwm_ttrpg:smite"
-    ]
-  },
-  "teleport": {
-    "sounds": [
-      "dfwm_ttrpg:teleport"
-    ]
-  },
-  "summon": {
-    "sounds": [
-      "dfwm_ttrpg:summon"
-    ]
-  },
-  "rage": {
-    "sounds": [
-      "dfwm_ttrpg:rage"
-    ]
-  },
-  "roar": {
-    "sounds": [
-      "dfwm_ttrpg:roar"
-    ]
-  },
-  "inspire": {
-    "sounds": [
-      "dfwm_ttrpg:inspire"
-    ]
-  },
-  "surge": {
-    "sounds": [
-      "dfwm_ttrpg:surge"
-    ]
-  },
-  "sneak": {
-    "sounds": [
-      "dfwm_ttrpg:sneak"
+      {
+        "name": "minecraft:block.respawn_anchor.deplete",
+        "type": "event",
+        "volume": 0.4,
+        "pitch": 1
+      }
     ]
   },
   "critical": {
     "sounds": [
-      "dfwm_ttrpg:critical"
+      {
+        "name": "minecraft:entity.player.attack.crit",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.75
+      }
     ]
   },
-  "rest": {
+  "critical.low": {
     "sounds": [
-      "dfwm_ttrpg:rest"
+      {
+        "name": "minecraft:entity.player.attack.knockback",
+        "type": "event",
+        "volume": 0.8,
+        "pitch": 0.8
+      }
+    ]
+  },
+  "hit_acid": {
+    "sounds": [
+      {
+        "name": "minecraft:block.lava.extinguish",
+        "type": "event",
+        "volume": 0.6,
+        "pitch": 0.9
+      }
+    ]
+  },
+  "hit_acid.low": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.splash_potion.break",
+        "type": "event",
+        "volume": 0.5,
+        "pitch": 0.7
+      }
+    ]
+  },
+  "hit_arcane": {
+    "sounds": [
+      {
+        "name": "minecraft:block.enchantment_table.use",
+        "type": "event",
+        "volume": 0.9,
+        "pitch": 0.8
+      }
+    ]
+  },
+  "hit_eldritch": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.warden.sonic_boom",
+        "type": "event",
+        "volume": 0.4,
+        "pitch": 1.5
+      }
+    ]
+  },
+  "hit_eldritch.low": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.wither.shoot",
+        "type": "event",
+        "volume": 0.35,
+        "pitch": 0.55
+      }
+    ]
+  },
+  "hit_fire": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.dragon_fireball.explode",
+        "type": "event",
+        "volume": 0.45,
+        "pitch": 1.15
+      }
+    ]
+  },
+  "hit_fire.low": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.blaze.shoot",
+        "type": "event",
+        "volume": 0.6,
+        "pitch": 0.6
+      }
+    ]
+  },
+  "hit_force": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.firework_rocket.large_blast",
+        "type": "event",
+        "volume": 0.8,
+        "pitch": 0.65
+      }
+    ]
+  },
+  "hit_force.low": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.warden.attack_impact",
+        "type": "event",
+        "volume": 0.6,
+        "pitch": 1
+      }
+    ]
+  },
+  "hit_frost": {
+    "sounds": [
+      {
+        "name": "minecraft:block.glass.break",
+        "type": "event",
+        "volume": 0.9,
+        "pitch": 0.65
+      }
+    ]
+  },
+  "hit_frost.low": {
+    "sounds": [
+      {
+        "name": "minecraft:block.powder_snow.break",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.7
+      }
+    ]
+  },
+  "hit_heal": {
+    "sounds": [
+      {
+        "name": "minecraft:block.beacon.power_select",
+        "type": "event",
+        "volume": 0.45,
+        "pitch": 1.7
+      }
+    ]
+  },
+  "hit_heal.low": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.allay.item_given",
+        "type": "event",
+        "volume": 0.3,
+        "pitch": 0.9
+      }
+    ]
+  },
+  "hit_holy": {
+    "sounds": [
+      {
+        "name": "minecraft:block.beacon.power_select",
+        "type": "event",
+        "volume": 0.6,
+        "pitch": 1.3
+      }
+    ]
+  },
+  "hit_holy.low": {
+    "sounds": [
+      {
+        "name": "minecraft:block.bell.resonate",
+        "type": "event",
+        "volume": 0.35,
+        "pitch": 1.5
+      }
+    ]
+  },
+  "hit_lightning": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.lightning_bolt.impact",
+        "type": "event",
+        "volume": 0.8,
+        "pitch": 1.15
+      }
+    ]
+  },
+  "hit_lightning.low": {
+    "sounds": [
+      {
+        "name": "minecraft:item.trident.thunder",
+        "type": "event",
+        "volume": 0.35,
+        "pitch": 1.5
+      }
+    ]
+  },
+  "hit_nature": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.evoker_fangs.attack",
+        "type": "event",
+        "volume": 0.5,
+        "pitch": 0.8
+      }
+    ]
+  },
+  "hit_nature.low": {
+    "sounds": [
+      {
+        "name": "minecraft:block.roots.break",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.6
+      }
+    ]
+  },
+  "hit_necrotic": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.wither.hurt",
+        "type": "event",
+        "volume": 0.3,
+        "pitch": 0.55
+      }
+    ]
+  },
+  "hit_necrotic.low": {
+    "sounds": [
+      {
+        "name": "minecraft:particle.soul_escape",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.6
+      }
+    ]
+  },
+  "hit_poison": {
+    "sounds": [
+      {
+        "name": "minecraft:block.lava.extinguish",
+        "type": "event",
+        "volume": 0.5,
+        "pitch": 0.6
+      }
+    ]
+  },
+  "hit_poison.low": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.splash_potion.break",
+        "type": "event",
+        "volume": 0.6,
+        "pitch": 0.6
+      }
+    ]
+  },
+  "hit_psychic": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.illusioner.mirror_move",
+        "type": "event",
+        "volume": 0.7,
+        "pitch": 0.8
+      }
+    ]
+  },
+  "hit_shadow": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.wither.shoot",
+        "type": "event",
+        "volume": 0.3,
+        "pitch": 0.5
+      }
+    ]
+  },
+  "hit_shadow.low": {
+    "sounds": [
+      {
+        "name": "minecraft:particle.soul_escape",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.5
+      }
+    ]
+  },
+  "hit_stone": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.wither.break_block",
+        "type": "event",
+        "volume": 0.35,
+        "pitch": 0.7
+      }
+    ]
+  },
+  "hit_stone.low": {
+    "sounds": [
+      {
+        "name": "minecraft:block.deepslate.break",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.5
+      }
+    ]
+  },
+  "hit_thunder": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.warden.sonic_boom",
+        "type": "event",
+        "volume": 0.7,
+        "pitch": 1.1
+      }
+    ]
+  },
+  "hit_thunder.low": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.lightning_bolt.impact",
+        "type": "event",
+        "volume": 0.6,
+        "pitch": 0.7
+      }
+    ]
+  },
+  "hit_wind": {
+    "sounds": [
+      {
+        "name": "minecraft:item.trident.riptide_1",
+        "type": "event",
+        "volume": 0.5,
+        "pitch": 1.2
+      }
+    ]
+  },
+  "inspire": {
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.chime",
+        "type": "event",
+        "volume": 1,
+        "pitch": 1.1
+      }
     ]
   },
   "level_up": {
     "sounds": [
-      "dfwm_ttrpg:level_up"
+      {
+        "name": "minecraft:ui.toast.challenge_complete",
+        "type": "event",
+        "volume": 0.6,
+        "pitch": 1
+      }
     ]
   },
   "page": {
@@ -214,12 +534,103 @@
       "dfwm_ttrpg:page"
     ]
   },
-  "concentration_lost": {
+  "rage": {
     "sounds": [
       {
-        "name": "dfwm_ttrpg:surge",
-        "pitch": 0.6,
-        "volume": 0.8
+        "name": "minecraft:entity.ravager.roar",
+        "type": "event",
+        "volume": 0.6,
+        "pitch": 1.2
+      }
+    ]
+  },
+  "rest": {
+    "sounds": [
+      "dfwm_ttrpg:rest"
+    ]
+  },
+  "roar": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.ravager.roar",
+        "type": "event",
+        "volume": 0.7,
+        "pitch": 0.95
+      }
+    ]
+  },
+  "shield": {
+    "sounds": [
+      {
+        "name": "minecraft:item.shield.block",
+        "type": "event",
+        "volume": 0.8,
+        "pitch": 0.7
+      }
+    ]
+  },
+  "shield.low": {
+    "sounds": [
+      {
+        "name": "minecraft:block.beacon.power_select",
+        "type": "event",
+        "volume": 0.35,
+        "pitch": 1.5
+      }
+    ]
+  },
+  "smite": {
+    "sounds": [
+      {
+        "name": "minecraft:item.trident.thunder",
+        "type": "event",
+        "volume": 0.3,
+        "pitch": 1.7
+      }
+    ]
+  },
+  "smite.low": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.player.attack.crit",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.7
+      }
+    ]
+  },
+  "sneak": {
+    "sounds": [
+      "dfwm_ttrpg:sneak"
+    ]
+  },
+  "summon": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.evoker.prepare_summon",
+        "type": "event",
+        "volume": 0.6,
+        "pitch": 1.2
+      }
+    ]
+  },
+  "surge": {
+    "sounds": [
+      {
+        "name": "minecraft:block.respawn_anchor.charge",
+        "type": "event",
+        "volume": 0.5,
+        "pitch": 1.2
+      }
+    ]
+  },
+  "teleport": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.illusioner.mirror_move",
+        "type": "event",
+        "volume": 0.8,
+        "pitch": 1
       }
     ]
   }

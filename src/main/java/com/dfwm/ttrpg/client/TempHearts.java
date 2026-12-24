@@ -1,6 +1,7 @@
 package com.dfwm.ttrpg.client;
 
 import com.dfwm.ttrpg.TtrpgMod;
+import com.dfwm.ttrpg.config.Mine;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -34,7 +35,7 @@ public final class TempHearts {
     @SubscribeEvent
     public static void after(RenderGuiOverlayEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        if (event.getOverlay() != VanillaGuiOverlay.PLAYER_HEALTH.type() || !(mc.gui instanceof ForgeGui gui)) return;
+        if (event.getOverlay() != VanillaGuiOverlay.PLAYER_HEALTH.type() || !(mc.gui instanceof ForgeGui gui) || !Mine.GREEN_HEARTS.get()) return;
         if (!gui.shouldDrawSurvivalElements() || !(mc.getCameraEntity() instanceof Player p) || !ClientSheetState.getSheet().isCreated()) return;
         int temp = Mth.ceil(p.getAbsorptionAmount());
         if (temp <= 0) return;

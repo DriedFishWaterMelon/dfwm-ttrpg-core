@@ -8,6 +8,7 @@
   ],
   "traits": [
     "darkvision",
+    "far_darkvision",
     "stonecunning"
   ],
   "description": "Darkvision, half damage from poison, 1 extra HP per level, and you feel creatures through stone.",

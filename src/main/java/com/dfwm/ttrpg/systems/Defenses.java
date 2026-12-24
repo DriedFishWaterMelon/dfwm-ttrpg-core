@@ -16,6 +16,7 @@ import com.dfwm.ttrpg.rules.DamageType;
 import com.dfwm.ttrpg.rules.DiceEngine;
 import com.dfwm.ttrpg.rules.RollMode;
 import com.dfwm.ttrpg.rules.Rules5e;
+import com.dfwm.ttrpg.script.Scripts;
 import com.dfwm.ttrpg.sheet.CharacterSheet;
 import com.dfwm.ttrpg.spell.SpellEffects;
 import net.minecraft.core.registries.Registries;
@@ -27,8 +28,6 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.MobType;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 
 import java.util.HashMap;
@@ -61,6 +60,7 @@ final class Defenses {
         if (last != null && now < last.until && last.attacker == source.getEntity()) return true;
         if (attackMisses(p, s, source, now)) {
             SHRUGGED.put(p.getUUID(), new Shrugged(source.getEntity(), now + 10));
+            if (source.getEntity() instanceof LivingEntity attacker) Scripts.fireMeeting("dodge", p, s, attacker, source.getDirectEntity() == attacker);
             return true;
         }
         return false;
@@ -81,7 +81,7 @@ final class Defenses {
         if (s.hasBuff("blink", now)) {
             s.setBuff("blink", s.buffUntil("blink"), 1 - s.buffPower("blink") % 2, null);
             if (s.buffPower("blink") == 1) {
-                Fx.burst(p.level(), p.getBoundingBox().getCenter(), 1, Look.FORCE);
+                Fx.burst(p.level(), p.getBoundingBox().getCenter(), 1, Look.ARCANE);
                 return true;
             }
         }
@@ -97,7 +97,7 @@ final class Defenses {
     private static RollMode attackMode(ServerPlayer p, CharacterSheet s, DamageSource source, long now) {
         LivingEntity attacker = (LivingEntity) source.getEntity();
         boolean harder = Buffs.isUnseen(s, now) || attacker.hasEffect(MobEffects.POISON) || Conditions.has(attacker, Condition.RESTRAINED) || Conditions.has(attacker, Condition.PRONE)
-                || isUnnatural(attacker) && (s.hasBuff("protection_from_evil", now) || s.hasBuff("dispel_evil_and_good", now))
+                || Harm.isUnholy(attacker) && (s.hasBuff("protection_from_evil", now) || s.hasBuff("dispel_evil_and_good", now))
                 || s.build().chose("class.defense_tactic", "MULTIATTACK_DEFENSE") && !s.isReady("multiattack", now, Turns.once());
         for (String buff : List.of("blur", "holy_aura", "foresight", "patient_defense")) harder |= s.hasBuff(buff, now);
         boolean easier = !s.build().has("elusive") && (s.hasBuff("reckless_attack", now) || Conditions.isExposed(p));
@@ -151,9 +151,11 @@ final class Defenses {
             }
         }
         for (Perk perk : b.perks()) if (perk.works(p, s)) dmg = perk.onHurt(p, s, source, dmg);
+        if (dmg > 0) dmg = Scripts.fireHurt(p, s, attacker, upClose, dmg, type);
         dmg = Math.max(0, dmg);
         event.setAmount(dmg);
         if (dmg <= 0) event.setCanceled(true);
+        if (dmg <= 0 && attacker != null) Scripts.fireMeeting("dodge", p, s, attacker, upClose);
 
         if (attacker != null && dmg > 0 && attacker.distanceTo(p) <= 18 && b.chose("species.giant", "STORM") && s.isOn("giant_gift") && s.spend(Pool.GIANT_GIFT, 1)) {
             Fx.burst(p.level(), attacker.getBoundingBox().getCenter(), 1, Look.LIGHTNING);
@@ -196,10 +198,6 @@ final class Defenses {
             case PSYCHIC -> s.hasBuff("mind_blank", now);
             default -> false;
         };
-    }
-
-    private static boolean isUnnatural(LivingEntity e) {
-        return e.getMobType() == MobType.UNDEAD || e instanceof Enemy && e.fireImmune();
     }
 
     /** The 5E kind of a vanilla or modded damage source, or null for plain blows. */

@@ -1,5 +1,6 @@
 package com.dfwm.ttrpg.data;
 
+import com.dfwm.ttrpg.rules.Ability;
 import com.dfwm.ttrpg.rules.DamageType;
 import com.dfwm.ttrpg.rules.Skill;
 import com.dfwm.ttrpg.sheet.CharacterSheet;
@@ -38,6 +39,39 @@ public abstract class Perk {
 
     public Set<Skill> skills() {
         return Set.of();
+    }
+
+    /** Skills that go one step up: trained, or twice the bonus for those trained already. */
+    public Set<Skill> expertise() {
+        return Set.of();
+    }
+
+    public Set<Ability> saves() {
+        return Set.of();
+    }
+
+    /** The heaviest armor it trains for. */
+    public CharacterClass.Armor armor() {
+        return CharacterClass.Armor.NONE;
+    }
+
+    public boolean shields() {
+        return false;
+    }
+
+    /** More range for spells that reach further than an arm, in blocks. */
+    public int spellRange() {
+        return 0;
+    }
+
+    /** Whether damage breaks concentration less easily. */
+    public boolean steady() {
+        return false;
+    }
+
+    /** How many more weapon masteries. */
+    public int masteries() {
+        return 0;
     }
 
     public int speedFeet() {

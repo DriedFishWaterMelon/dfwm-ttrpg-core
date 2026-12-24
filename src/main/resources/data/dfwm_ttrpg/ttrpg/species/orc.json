@@ -6,6 +6,7 @@
   "resistances": [],
   "traits": [
     "darkvision",
+    "far_darkvision",
     "adrenaline_rush",
     "relentless_endurance"
   ],

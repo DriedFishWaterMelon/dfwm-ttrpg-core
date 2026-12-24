@@ -14,7 +14,7 @@ public final class StartOver {
         int level = sheet.isCreated() ? sheet.getLevel() : 1;
         if (sheet.isCreated()) {
             Concentration.end(p, sheet);
-            if (sheet.isDowned()) CombatAndRestEngine.getUp(p, sheet, 1, "You start over.");
+            if (sheet.isDowned()) Downed.getUp(p, sheet, 1, "You start over.");
             sheet.forgetBuffs();
             Buffs.apply(p, sheet); // lands you and shows your own body again
         }

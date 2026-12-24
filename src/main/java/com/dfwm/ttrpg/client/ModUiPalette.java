@@ -1,5 +1,6 @@
 package com.dfwm.ttrpg.client;
 
+import com.dfwm.ttrpg.config.Mine;
 import com.dfwm.ttrpg.data.CharacterClass;
 import net.minecraft.client.gui.Font;
 
@@ -28,7 +29,26 @@ public final class ModUiPalette {
 
     private ModUiPalette() {}
 
+    /** The color the player picked, or that of the class. */
     public static int accent(CharacterClass clazz) {
+        return switch (Mine.ACCENT_COLOR.get()) {
+            case MY_CLASS -> ofClass(clazz);
+            case RUST -> BARBARIAN;
+            case MAGENTA -> BARD;
+            case TEAL -> CLERIC;
+            case OLIVE -> DRUID;
+            case RED -> FIGHTER;
+            case JADE -> MONK;
+            case BLUE -> PALADIN;
+            case GREEN -> RANGER;
+            case PINE -> ROGUE;
+            case CRIMSON -> SORCERER;
+            case VIOLET -> WARLOCK;
+            case INDIGO -> WIZARD;
+        };
+    }
+
+    static int ofClass(CharacterClass clazz) {
         if (clazz == null) return NEUTRAL;
         return switch (clazz.name()) {
             case "FIGHTER" -> FIGHTER;
@@ -45,6 +65,11 @@ public final class ModUiPalette {
             case "WARLOCK" -> WARLOCK;
             default -> NEUTRAL;
         };
+    }
+
+    /** Halfway to paper, for use on dark. */
+    public static int lighter(int color) {
+        return 0xFF000000 | ((color & 0xFEFEFE) >> 1) + ((PAPER & 0xFEFEFE) >> 1);
     }
 
     /** Shortens text with an ellipsis so it never runs past its box. */

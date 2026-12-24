@@ -1,18 +1,21 @@
 package com.dfwm.ttrpg.client;
 
+import com.dfwm.ttrpg.config.Recovers;
 import com.dfwm.ttrpg.config.TtrpgConfig;
 import com.dfwm.ttrpg.data.CharacterBuild;
 import com.dfwm.ttrpg.data.Choice;
 import com.dfwm.ttrpg.data.Choices;
 import com.dfwm.ttrpg.data.Details;
 import com.dfwm.ttrpg.data.Feature;
+import com.dfwm.ttrpg.data.Pool;
 import com.dfwm.ttrpg.data.Power;
 import com.dfwm.ttrpg.network.ClassActionC2SPacket;
 import com.dfwm.ttrpg.network.ClassActionC2SPacket.Action;
 import com.dfwm.ttrpg.network.LevelUpC2SPacket;
+import com.dfwm.ttrpg.item.AttunedItem;
 import com.dfwm.ttrpg.network.ModNetwork;
 import com.dfwm.ttrpg.network.SetPicksC2SPacket;
-import com.dfwm.ttrpg.network.WriteScrollC2SPacket;
+import com.dfwm.ttrpg.network.ScribeC2SPacket;
 import com.dfwm.ttrpg.rules.Ability;
 import com.dfwm.ttrpg.rules.ProficiencyLevel;
 import com.dfwm.ttrpg.rules.Rules5e;
@@ -22,6 +25,7 @@ import com.dfwm.ttrpg.spell.Scrolls;
 import com.dfwm.ttrpg.spell.SpellDef;
 import com.dfwm.ttrpg.spell.SpellRegistry;
 import com.dfwm.ttrpg.systems.ArmorClass;
+import com.dfwm.ttrpg.systems.Cooldowns;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -30,6 +34,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -38,6 +43,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /** The character sheet: overview, skills, spells and traits as tabs, with resting and level-up always at hand. */
@@ -76,6 +82,12 @@ public final class CharacterSheetScreen extends PanelScreen {
 
     private static CharacterSheet sheet() {
         return ClientSheetState.getSheet();
+    }
+
+    @Override
+    protected void init() {
+        accent = ModUiPalette.accent(sheet().getCharacterClass()); // may have been changed in the settings
+        super.init();
     }
 
     /** The server sent new numbers. */
@@ -137,11 +149,11 @@ public final class CharacterSheetScreen extends PanelScreen {
         CharacterSheet s = sheet();
         addRenderableWidget(new PanelButton(x, y, 40, "Rest", 0, this::openRest));
         List<Choice> change = changeable();
-        int used = 46;
+        int used = 106;
         if (!change.isEmpty()) {
             addRenderableWidget(new PanelButton(x + 46, y, half - 68, page == Page.Spells ? "Change spells" : "Change picks", 0, () -> openChanges(change)));
             used = half - 16;
-        }
+        } else addRenderableWidget(new PanelButton(x + 46, y, 54, "Settings", 0, () -> minecraft.setScreen(new SettingsScreen(this))));
         int bw = Math.min(half - 20, w - used);
         int missing = Choices.missing(s.build()).size();
         int cost = s.levelUpCost();
@@ -192,8 +204,11 @@ public final class CharacterSheetScreen extends PanelScreen {
                 String ends = Actives.endsOnCast(sheet(), s);
                 if (ends != null) traits.add(0, new Details.Trait("Right now", "Casting it ends " + ends + "."));
                 String tag = (s.isCantrip() ? "Cantrip" : "Level " + s.level() + " spell") + (ready ? "" : ", not prepared");
-                detail(g, s.picture(), s.name(), tag, s.description(), traits, !ready ? List.of() : List.of(isActive ? new Press("Your active spell", null) : new Press("Make active", () -> Actives.chooseSpell(s.id())),
-                        new Press("Write scroll", () -> writing = s.id())));
+                List<Press> buttons = new ArrayList<>();
+                if (ready) buttons.add(isActive ? new Press("Your active spell", null) : new Press("Make active", () -> Actives.chooseSpell(s.id())));
+                if (ready && !TtrpgConfig.SCROLLS_NEED_TABLE.get()) buttons.add(new Press("Write scroll", () -> writing = s.id()));
+                else if (ready) traits.add(new Details.Trait("Scroll", "You can write it down at a Scribe's Table."));
+                detail(g, s.picture(), s.name(), tag, s.description(), traits, buttons);
             }
             case Traits -> {
                 List<Feature> traits = Feature.of(sheet().build());
@@ -214,7 +229,7 @@ public final class CharacterSheetScreen extends PanelScreen {
         if (whyNot != null) traits.add(new Details.Trait("Not yet", whyNot));
         List<Press> buttons = new ArrayList<>();
         if (whyNot == null) buttons.add(new Press("Write it", () -> {
-            ModNetwork.sendToServer(new WriteScrollC2SPacket(s.id()));
+            ModNetwork.sendToServer(new ScribeC2SPacket(s.id(), false));
             writing = null;
         }));
         buttons.add(new Press("Back to the spell", () -> writing = null));
@@ -258,7 +273,7 @@ public final class CharacterSheetScreen extends PanelScreen {
         box(g, 0, 3, 28, names[0], (int) Math.ceil(player.getHealth()) + "/" + (int) player.getMaxHealth(), "", ModUiPalette.TEXT, x0, boxes, w0, List.of(Component.literal("Hit points now and at most")));
         box(g, 1, 3, 28, names[1], String.valueOf(ac.total()), "", ac.untrained() ? ModUiPalette.BAD : ModUiPalette.TEXT, x0, boxes, w0, acTip);
         box(g, 2, 3, 28, names[2], Math.round(player.getAttributeValue(Attributes.MOVEMENT_SPEED) * 300) + " ft", "", ModUiPalette.TEXT, x0, boxes, w0, List.of(Component.literal("How fast you walk right now"), Component.literal("30 ft is normal walking speed")));
-        int y0 = uses(g, "Hit Dice", s.getHitDiceRemaining(), s.getLevel(), false, x0, boxes + 31, w0);
+        int y0 = uses(g, timed("Hit Dice", Cooldowns.HIT_DIE), s.getHitDiceRemaining(), s.getLevel(), false, x0, boxes + 31, w0);
         line(g, "Your XP levels", String.valueOf(player.experienceLevel), ModUiPalette.TEXT, x0, y0, w0);
 
         // Right page: what it can do
@@ -267,11 +282,11 @@ public final class CharacterSheetScreen extends PanelScreen {
             for (Ability a : Ability.values()) {
                 box(g, a.ordinal() % perRow, perRow, 38, a.getShortName(), ModUiPalette.signed(s.getAbilityMod(a)), String.valueOf(s.getAbilityScore(a)), accent, x, y + a.ordinal() / perRow * 41, w,
                         List.of(Component.literal(a.getDisplayName()), Component.literal(a.getSummary()),
-                                Component.literal("Saving throw " + ModUiPalette.signed(s.getSaveMod(a)) + (s.isSaveProficient(a) ? " (trained)" : ""))));
+                                Component.literal("Saving throw " + ModUiPalette.signed(s.getSaveMod(a) + AttunedItem.protection(player, s)) + (s.isSaveProficient(a) ? " (trained)" : ""))));
             }
             y += 6 / perRow * 41 + 1;
             int tired = s.getExhaustionLevel();
-            if (tired > 0) y = line(g, "Exhaustion " + tired + " of 6", "-" + 2 * tired + " to d20s, slower", ModUiPalette.BAD, x, y, w);
+            if (tired > 0) y = line(g, timed("Exhaustion " + tired + " of 6", Cooldowns.EXHAUSTION), "-" + 2 * tired + " to d20s, slower", ModUiPalette.BAD, x, y, w);
             SpellDef lasting = SpellRegistry.get(s.getConcentratingSpellId());
             if (lasting != null) y = action(g, "Stop " + lasting.name(), "Concentrating", Action.STOP_CONCENTRATING, x, y, w);
             if (s.hasBuff("gaseous_form", player.level().getGameTime())) y = action(g, "Stop being mist", "Gaseous Form", Action.END_GASEOUS_FORM, x, y, w);
@@ -279,7 +294,7 @@ public final class CharacterSheetScreen extends PanelScreen {
             if (spell != null) {
                 y = line(g, "Active spell [" + ClientInput.USE_SPELL.getTranslatedKeyMessage().getString() + "]", spell.name(), ModUiPalette.TEXT, x, y, w);
                 for (int i = 0; i < 9; i++) {
-                    if (s.getMaxSpellSlots()[i] > 0) y = uses(g, "Level " + (i + 1) + " slots", s.getCurrentSpellSlots()[i], s.getMaxSpellSlots()[i], true, x, y, w);
+                    if (s.getMaxSpellSlots()[i] > 0) y = uses(g, timed("Level " + (i + 1) + " slots", Cooldowns.slot(i + 1)), s.getCurrentSpellSlots()[i], s.getMaxSpellSlots()[i], true, x, y, w);
                 }
                 y = line(g, "Spell save DC", String.valueOf(s.getSpellSaveDc(spell.id())), ModUiPalette.TEXT, x, y, w);
             }
@@ -287,15 +302,46 @@ public final class CharacterSheetScreen extends PanelScreen {
             for (Actives.Active f : Actives.features(s)) {
                 Power p = Power.get(f.id());
                 if (p == null || p.pool == null) continue;
-                if (counted.add(p.pool.name())) y = uses(g, p.pool.displayName(), s.left(p.pool), s.max(p.pool), false, x, y, w);
+                if (counted.add(p.pool.name())) y = uses(g, timed(p.pool.displayName(), Cooldowns.uses(p.pool)), s.left(p.pool), s.max(p.pool), false, x, y, w);
             }
-            y = toggle(g, "Dice pictures", s.hasDicePictures(), Action.TOGGLE_DICE_PICTURES, x, y, w);
-            return toggle(g, "Dice rolls in chat", s.isDiceInChat(), Action.TOGGLE_DICE_CHAT, x, y, w);
+            for (Pool p : Pool.values()) { // what works by itself, such as the Boon of Fate
+                if (s.max(p) > 0 && counted.add(p.name())) y = uses(g, timed(nameOf(p), Cooldowns.uses(p)), s.left(p), s.max(p), false, x, y, w);
+            }
+            for (String id : s.build().freeSpells()) {
+                if (SpellRegistry.get(id) != null) y = uses(g, timed("Free " + SpellRegistry.get(id).name(), Cooldowns.free(id)), s.freeCastsUsed().contains(id) ? 0 : 1, 1, false, x, y, w);
+            }
+            if (s.getSpecies().has("resourceful")) y = uses(g, timed("Heroic Inspiration", Cooldowns.INSPIRATION), s.hasHeroicInspiration() ? 1 : 0, 1, false, x, y, w);
+            return y;
         });
     }
 
-    private int toggle(GuiGraphics g, String name, boolean on, Action change, int x, int y, int w) {
-        return action(g, name, on ? "On" : "Off", change, x, y, w);
+    private static String nameOf(Pool pool) {
+        return sheet().build().sources().stream().filter(f -> f.id().equals(pool.feature())).map(Feature::name).findFirst().orElse(pool.displayName());
+    }
+
+    private static final String ALL_KINDS = "everything else";
+
+    /** What returns by sleeping, by itself or every few minutes. */
+    private static String howThingsReturn() {
+        List<String> parts = new ArrayList<>();
+        String slept = kinds(Recovers::onLongRest);
+        String alone = kinds(k -> k.onCooldown() && !k.onLongRest());
+        String together = kinds(Recovers::allAtOnce);
+        if (!slept.isEmpty()) parts.add("Sleep in a bed for a Long Rest. It restores hit points, " + slept + ".");
+        if (!alone.isEmpty()) parts.add(alone.equals(ALL_KINDS) ? "Everything returns by itself. The sheet shows when." : "On a cooldown: " + alone + ". The sheet shows when.");
+        if (!together.isEmpty()) parts.add("Every " + TtrpgConfig.ALL_AT_ONCE_MINUTES.get() + " minutes, outside of fights: " + together.replace(ALL_KINDS, "everything") + ".");
+        return String.join(" ", parts);
+    }
+
+    private static String kinds(Predicate<Recovers> which) {
+        List<String> names = Arrays.stream(Recovers.values()).filter(which).map(k -> k.words).toList();
+        return names.size() < 2 ? String.join("", names) : names.size() == Recovers.values().length ? ALL_KINDS : String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.get(names.size() - 1);
+    }
+
+    /** Says when the next one is back, where cooldowns replace rests. */
+    private static String timed(String name, String back) {
+        String time = Cooldowns.left(sheet(), back);
+        return time.isEmpty() ? name : name.replace(" slots", "") + "  " + time;
     }
 
     private int action(GuiGraphics g, String name, String now, Action change, int x, int y, int w) {
@@ -394,16 +440,14 @@ public final class CharacterSheetScreen extends PanelScreen {
 
     private void openRest() {
         CharacterSheet s = sheet();
-        boolean on = TtrpgConfig.RESTS.get();
+        boolean on = TtrpgConfig.hasShortRests();
         Choice.Option die = new Choice.Option("SPEND_HIT_DIE", "Spend Hit Die", "Heal 1d" + sheet().getCharacterClass().getHitDie() + " + Constitution right away. Hit Dice left: "
-                        + sheet().getHitDiceRemaining() + " of " + sheet().getLevel() + ".", "hit_die");
+                        + sheet().getHitDiceRemaining() + " of " + sheet().getLevel() + ".\n\n" + howThingsReturn(), "hit_die");
         long wait = s.getLastShortRestTick() + TtrpgConfig.SHORT_REST_COOLDOWN_SECONDS.get() * 20L - minecraft.level.getGameTime();
         String ready = wait <= 0 || CharacterSheet.isCooldownReady(s.getLastShortRestTick(), minecraft.level.getGameTime(), TtrpgConfig.SHORT_REST_COOLDOWN_SECONDS.get() * 20L) ? ""
                 : " Possible again in " + (wait / 1200 > 0 ? wait / 1200 + " min " : "") + wait / 20 % 60 + " s.";
-        Choice.Option rest = new Choice.Option("SHORT_REST", "Short Rest", "Stand still for " + TtrpgConfig.SHORT_REST_SECONDS.get() + " seconds, away from enemies. Regains some class features" + (TtrpgConfig.SHORT_REST_SLOTS.get() > 0 ? " and a few spell slots." : ".") + ready, "short_rest");
-        String help = on ? "Sleep in a bed for a Long Rest. It restores hit points, spell slots, Hit Dice and all features."
-                : "There are no rests here. Spell slots, Hit Dice and all features return every " + TtrpgConfig.MINUTES_WITHOUT_RESTS.get() + " minutes, outside of fights.";
-        Choice rests = new Choice("rest.", on ? "Take a rest" : "Recover", help, 1, 1, true, on ? List.of(die, rest) : List.of(die));
+        Choice.Option rest = new Choice.Option("SHORT_REST", "Short Rest", "Stand still for " + TtrpgConfig.SHORT_REST_SECONDS.get() + " seconds, away from enemies. Regains some features" + (TtrpgConfig.SHORT_REST_SLOTS.get() > 0 && Recovers.SPELL_SLOTS.onShortRest() ? " and a few spell slots." : ".") + ready + "\n\n" + howThingsReturn(), "short_rest");
+        Choice rests = new Choice("rest.", on ? "Take a rest" : "Recover", TtrpgConfig.hasLongRests() ? "Sleep in a bed for a Long Rest." : "Everything returns without sleep here.", 1, 1, true, on ? List.of(die, rest) : List.of(die));
         minecraft.setScreen(new ChoiceScreen(this, rests, sheet().build(), List.of(), ChoiceScreen.Guide.NONE, picks -> {
             Action action = Action.valueOf(picks.get(0));
             ModNetwork.sendToServer(new ClassActionC2SPacket(action));

@@ -1,5 +1,6 @@
 package com.dfwm.ttrpg.data;
 
+import com.dfwm.ttrpg.config.Recovers;
 import com.dfwm.ttrpg.rules.Ability;
 import com.dfwm.ttrpg.rules.Rules5e;
 
@@ -53,31 +54,49 @@ public final class Pool {
     public static final Pool MAGICAL_CUNNING = builtIn("MAGICAL_CUNNING", 0, b -> b.has("magical_cunning") ? 1 : 0);
     public static final Pool DARK_ONES_LUCK = builtIn("DARK_ONES_LUCK", 0, b -> b.has("dark_ones_luck") ? Math.max(1, b.mod(Ability.CHA)) : 0);
     public static final Pool HURL_THROUGH_HELL = builtIn("HURL_THROUGH_HELL", 0, b -> b.has("hurl_through_hell") ? 1 : 0);
-    public static final Pool BREATH_WEAPON = builtIn("BREATH_WEAPON", 0, b -> b.ancestry() != null ? Rules5e.proficiencyBonus(b.level) : 0);
-    public static final Pool DRACONIC_FLIGHT = builtIn("DRACONIC_FLIGHT", 0, b -> b.ancestry() != null && b.level >= 5 ? 1 : 0);
-    public static final Pool STONECUNNING = builtIn("STONECUNNING", 0, b -> b.species.has("stonecunning") ? Rules5e.proficiencyBonus(b.level) : 0);
-    public static final Pool ADRENALINE_RUSH = builtIn("ADRENALINE_RUSH", ALL, b -> b.species.has("adrenaline_rush") ? Rules5e.proficiencyBonus(b.level) : 0);
-    public static final Pool RELENTLESS_ENDURANCE = builtIn("RELENTLESS_ENDURANCE", 0, b -> b.species.has("relentless_endurance") ? 1 : 0);
-    public static final Pool LARGE_FORM = builtIn("LARGE_FORM", 0, b -> b.species.has("large_form") && b.level >= 5 ? 1 : 0);
-    public static final Pool GIANT_GIFT = builtIn("GIANT_GIFT", 0, b -> b.picks("species.giant").isEmpty() ? 0 : Rules5e.proficiencyBonus(b.level));
+    public static final Pool BREATH_WEAPON = ofSpecies("BREATH_WEAPON", 0, b -> b.ancestry() != null ? Rules5e.proficiencyBonus(b.level) : 0);
+    public static final Pool DRACONIC_FLIGHT = ofSpecies("DRACONIC_FLIGHT", 0, b -> b.ancestry() != null && b.level >= 5 ? 1 : 0);
+    public static final Pool STONECUNNING = ofSpecies("STONECUNNING", 0, b -> b.species.has("stonecunning") ? Rules5e.proficiencyBonus(b.level) : 0);
+    public static final Pool ADRENALINE_RUSH = ofSpecies("ADRENALINE_RUSH", ALL, b -> b.species.has("adrenaline_rush") ? Rules5e.proficiencyBonus(b.level) : 0);
+    public static final Pool RELENTLESS_ENDURANCE = ofSpecies("RELENTLESS_ENDURANCE", 0, b -> b.species.has("relentless_endurance") ? 1 : 0);
+    public static final Pool LARGE_FORM = ofSpecies("LARGE_FORM", 0, b -> b.species.has("large_form") && b.level >= 5 ? 1 : 0);
+    public static final Pool GIANT_GIFT = ofSpecies("GIANT_GIFT", 0, b -> b.picks("species.giant").isEmpty() ? 0 : Rules5e.proficiencyBonus(b.level));
     /** The Boon of Fate. */
-    public static final Pool FATE = builtIn("FATE", 1, b -> b.chose("class.boon", "FATE") ? 1 : 0);
+    public static final Pool FATE = ofFeat("FATE", 1, b -> b.chose("class.boon", "FATE") ? 1 : 0);
 
     private final String name;
     private final int shortRest;
+    private final Recovers kind;
     private final ToIntFunction<CharacterBuild> max;
 
     /** @param shortRest how many uses a Short Rest brings back */
-    public Pool(String name, int shortRest, ToIntFunction<CharacterBuild> max) {
+    public Pool(Recovers kind, String name, int shortRest, ToIntFunction<CharacterBuild> max) {
+        this.kind = kind;
         this.name = name;
         this.shortRest = shortRest;
         this.max = max;
     }
 
     private static Pool builtIn(String name, int shortRest, ToIntFunction<CharacterBuild> max) {
-        Pool p = new Pool(name, shortRest, max);
-        BUILT_IN.put(name, p);
+        return keep(new Pool(Recovers.CLASS_FEATURES, name, shortRest, max));
+    }
+
+    private static Pool ofSpecies(String name, int shortRest, ToIntFunction<CharacterBuild> max) {
+        return keep(new Pool(Recovers.SPECIES_TRAITS, name, shortRest, max));
+    }
+
+    private static Pool ofFeat(String name, int shortRest, ToIntFunction<CharacterBuild> max) {
+        return keep(new Pool(Recovers.FEATS, name, shortRest, max));
+    }
+
+    private static Pool keep(Pool p) {
+        BUILT_IN.put(p.name, p);
         return p;
+    }
+
+    /** Whether a class, a feat or a species brings it. */
+    public Recovers kind() {
+        return kind;
     }
 
     public String name() {
@@ -85,7 +104,7 @@ public final class Pool {
     }
 
     /** What files call it. */
-    private String feature() {
+    public String feature() {
         return name.toLowerCase(Locale.ROOT);
     }
 
@@ -105,6 +124,7 @@ public final class Pool {
     }
 
     public String displayName() {
+        if (this == FATE) return "Boon of Fate";
         return name.charAt(0) + name.substring(1).toLowerCase(Locale.ROOT).replace('_', ' ');
     }
 

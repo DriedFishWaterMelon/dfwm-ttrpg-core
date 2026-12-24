@@ -5,18 +5,21 @@ import com.dfwm.ttrpg.data.Invocation;
 import com.dfwm.ttrpg.data.Perks;
 import com.dfwm.ttrpg.data.Pool;
 import com.dfwm.ttrpg.fx.Fx;
+import com.dfwm.ttrpg.fx.Hold;
 import com.dfwm.ttrpg.fx.Look;
 import com.dfwm.ttrpg.network.ModNetwork;
 import com.dfwm.ttrpg.rules.Ability;
 import com.dfwm.ttrpg.rules.Condition;
 import com.dfwm.ttrpg.rules.DamageType;
 import com.dfwm.ttrpg.sheet.CharacterSheet;
+import com.dfwm.ttrpg.script.Scripts;
 import com.dfwm.ttrpg.sheet.PlayerSheetCapability;
 import com.dfwm.ttrpg.systems.Buffs;
-import com.dfwm.ttrpg.systems.CombatAndRestEngine;
+import com.dfwm.ttrpg.systems.Downed;
 import com.dfwm.ttrpg.systems.Concentration;
 import com.dfwm.ttrpg.systems.Conditions;
 import com.dfwm.ttrpg.systems.Harm;
+import com.dfwm.ttrpg.systems.Holds;
 import com.dfwm.ttrpg.systems.Minions;
 import com.dfwm.ttrpg.systems.MonsterStats;
 import com.dfwm.ttrpg.systems.Passives;
@@ -63,6 +66,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** What sets single spells apart. Everything a spell shares with others is in SpellCastingEngine. */
@@ -74,7 +78,7 @@ public final class SpellEffects {
     // --- Before casting ---
 
     static boolean canAffect(SpellDef s, LivingEntity e) {
-        return switch (s.icon()) {
+        return switch (s.shortId()) {
             case "animal_friendship" -> e instanceof Animal;
             case "polymorph", "true_polymorph", "dominate_person", "dominate_monster" -> e instanceof Mob;
             case "dominate_beast" -> e instanceof Animal;
@@ -94,7 +98,7 @@ public final class SpellEffects {
             needed |= !p.level().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(s.radius()), e -> e.isAlive() && Harm.isBystander(p, e) && e.getHealth() < e.getMaxHealth()).isEmpty();
             if (!needed) return "Nobody nearby is hurt.";
         }
-        return switch (s.icon()) {
+        return switch (s.shortId()) {
             case "lesser_restoration" -> isIll(target, true) ? null : "Nothing to cure.";
             case "remove_curse" -> isIll(target, false) ? null : "Nothing to cure.";
             case "greater_restoration" -> isIll(target, false) || target instanceof Player t && PlayerSheetCapability.get(t).filter(c -> c.getExhaustionLevel() > 0).isPresent() ? null : "Nothing to cure.";
@@ -130,34 +134,15 @@ public final class SpellEffects {
         return e instanceof Player p && PlayerSheetCapability.get(p).filter(CharacterSheet::isDowned).isPresent();
     }
 
-    /** The model in models/fx that goes with a spell, or empty. */
-    static String model(SpellDef s) {
-        return switch (s.icon()) {
-            case "fireball", "delayed_blast_fireball", "produce_flame", "fire_bolt", "flaming_sphere", "hellish_rebuke" -> "fireball";
-            case "meteor_swarm", "fire_storm" -> "meteor";
-            case "ice_storm" -> "hail";
-            case "ice_knife", "wall_of_ice", "freezing_sphere" -> "ice_shard";
-            case "magic_missile", "starry_wisp", "sorcerous_burst" -> "dart";
-            case "chromatic_orb", "vitriolic_sphere", "acid_splash", "acid_arrow", "poison_spray" -> "orb";
-            case "wall_of_stone", "earthquake" -> "stone_spike";
-            case "black_tentacles" -> "tentacle";
-            case "entangle", "ensnaring_strike" -> "vine";
-            case "wall_of_thorns", "spike_growth" -> "thorn";
-            case "web" -> "web";
-            case "blade_barrier" -> "sword";
-            case "spirit_guardians" -> "spirit";
-            case "guardian_of_faith" -> "guardian";
-            case "blight", "circle_of_death", "phantasmal_killer", "weird" -> "skull";
-            default -> "";
-        };
-    }
-
     // --- Hits ---
 
     /** Extra damage against the creature the caster marked, for spells. */
     static int markBonus(Cast c, LivingEntity t) {
         if (!c.sheet().getConcentratingSpellId().equals("dfwm_ttrpg:hex")) return 0;
-        if (c.sheet().getMarkedTargetUuid() == null) c.sheet().setMarkedTarget(t.getUUID()); // as with weapons: the last one died
+        if (c.sheet().getMarkedTargetUuid() == null) { // as with weapons: the last one died
+            c.sheet().setMarkedTarget(t.getUUID());
+            Holds.mark(c.caster(), c.sheet(), t);
+        }
         return t.getUUID().equals(c.sheet().getMarkedTargetUuid()) ? Cast.roll(1, 6) : 0;
     }
 
@@ -165,7 +150,7 @@ public final class SpellEffects {
     static String onHit(Cast c, LivingEntity t, float dealt) {
         ServerPlayer p = c.caster();
         for (Perks.Potion potion : c.spell().potions()) potion.give(t, p);
-        switch (c.spell().icon()) {
+        switch (c.spell().shortId()) {
             case "ray_of_frost" -> t.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1), p);
             case "ray_of_sickness", "contagion" -> t.addEffect(new MobEffectInstance(MobEffects.POISON, 120, 0), p);
             case "shocking_grasp" -> Conditions.apply(t, Condition.HELD, 12, p);
@@ -186,11 +171,13 @@ public final class SpellEffects {
             }
             case "hex", "hunters_mark", "bestow_curse" -> {
                 c.sheet().setMarkedTarget(t.getUUID());
-                if (c.spell().icon().equals("hunters_mark")) huntersLore(p, c.sheet(), t);
+                Holds.mark(p, c.sheet(), t);
+                if (c.spell().shortId().equals("hunters_mark")) huntersLore(p, c.sheet(), t);
                 return "marked";
             }
             case "levitate" -> {
                 t.addEffect(new MobEffectInstance(MobEffects.LEVITATION, c.duration(), 0), p);
+                Holds.begin(t, Hold.LIFTED, c.look(), c.duration());
                 Concentration.onEnd(p, () -> t.removeEffect(MobEffects.LEVITATION));
                 return "lifted";
             }
@@ -202,8 +189,9 @@ public final class SpellEffects {
                 Mob sheep = Minions.polymorph((Mob) t, c.duration());
                 if (sheep == null) return "nothing happens";
                 Fx.burst(p.level(), sheep.position().add(0, 0.6, 0), 1.5, Look.NATURE);
+                Holds.begin(sheep, Hold.CHANGED, c.look(), c.duration());
                 long lasting = c.now() + c.duration() - 20;
-                boolean forever = c.spell().icon().equals("true_polymorph");
+                boolean forever = c.spell().shortId().equals("true_polymorph");
                 Concentration.onEnd(p, () -> {
                     if (forever && p.level().getGameTime() >= lasting) Minions.makePermanent(sheep);
                     else Minions.unpolymorph(sheep);
@@ -221,6 +209,7 @@ public final class SpellEffects {
             case "dominate_person", "dominate_beast", "dominate_monster" -> {
                 Mob mob = (Mob) t;
                 Minions.control(mob, p, c.duration());
+                Holds.begin(mob, Hold.DOMINATED, c.look(), c.duration());
                 Concentration.onEnd(p, () -> Minions.release(mob));
                 return "fights for you";
             }
@@ -232,7 +221,9 @@ public final class SpellEffects {
             case "power_word_kill" -> {
                 if (t.isAlive() && t.getHealth() <= 100 && !Conditions.isUncontrollable(t)) Harm.deal(p, t, t.getHealth() * 10 + 100, DamageType.PSYCHIC);
             }
-            default -> {}
+            default -> {
+                return Scripts.fireSpell("spell_hit", c, t, dealt);
+            }
         }
         return "";
     }
@@ -291,7 +282,7 @@ public final class SpellEffects {
 
     static void onAreaHit(Cast c, LivingEntity t, Vec3 from) {
         for (Perks.Potion potion : c.spell().potions()) potion.give(t, c.caster());
-        switch (c.spell().icon()) {
+        switch (c.spell().shortId()) {
             case "thunderwave" -> push(t, from, 1.1, 0.35);
             case "tsunami" -> push(t, from, 2.0, 0.5);
             case "silence" -> {
@@ -313,14 +304,14 @@ public final class SpellEffects {
             case "divine_word" -> {
                 if (t.getHealth() <= 20 && !Conditions.isUncontrollable(t)) Harm.deal(c.caster(), t, 200, DamageType.RADIANT);
             }
-            default -> {}
+            default -> Scripts.fireSpell("spell_hit", c, t, 0);
         }
     }
 
     /** Things an area spell also does for its caster. */
     static void afterArea(Cast c, Vec3 at) {
-        boolean wind = c.spell().icon().equals("wind_wall");
-        if (wind || c.spell().icon().equals("wall_of_force")) {
+        boolean wind = c.spell().shortId().equals("wind_wall");
+        if (wind || c.spell().shortId().equals("wall_of_force")) {
             buff(c, c.caster(), c.sheet());
             int fx = Fx.orbit(c.caster(), 2, c.duration(), c.look(), wind ? "" : "shield", 6);
             Concentration.onEnd(c.caster(), () -> Fx.stop(c.caster().level(), fx, c.caster().position()));
@@ -369,7 +360,7 @@ public final class SpellEffects {
     /** Puts the spell itself on a sheet for as long as it lasts. */
     private static void buff(Cast c, ServerPlayer on, CharacterSheet sheet) {
         UUID keptBy = c.spell().concentration() ? c.caster().getUUID() : null;
-        sheet.setBuff(c.spell().icon(), c.now() + c.duration(), c.slot(), keptBy);
+        sheet.setBuff(c.spell().shortId(), c.now() + c.duration(), c.slot(), keptBy);
     }
 
     /** Potion effects and temporary hit points that a file gives to a helpful spell. */
@@ -386,9 +377,9 @@ public final class SpellEffects {
         Fx.on(on, c.look());
         extras(c, on);
         String who = on == c.caster() ? "you" : on.getGameProfile().getName();
-        switch (c.spell().icon()) {
-            case "spare_the_dying" -> CombatAndRestEngine.getUp(on, sheet, 1, "Someone pulls you back to your feet.");
-            case "revivify" -> CombatAndRestEngine.getUp(on, sheet, 1, "Life floods back into you.");
+        switch (c.spell().shortId()) {
+            case "spare_the_dying" -> Downed.getUp(on, sheet, 1, "Someone pulls you back to your feet.");
+            case "revivify" -> Downed.getUp(on, sheet, 1, "Life floods back into you.");
             case "lesser_restoration" -> cure(on, false);
             case "remove_curse" -> cure(on, true);
             case "greater_restoration" -> {
@@ -443,7 +434,7 @@ public final class SpellEffects {
         ServerPlayer p = c.caster();
         CharacterSheet sheet = c.sheet();
         ServerLevel level = p.serverLevel();
-        String id = c.spell().icon();
+        String id = c.spell().shortId();
         extras(c, p);
         Fx.on(p, c.look());
         switch (id) {
@@ -489,7 +480,7 @@ public final class SpellEffects {
             case "shield" -> {
                 putBuff(c);
                 Fx.sound(p, "shield");
-                Fx.orbit(p, 1.1, c.duration(), Look.FORCE, "shield", 3);
+                Fx.orbit(p, 1.1, c.duration(), Look.HOLY, "shield", 3);
             }
             case "knock" -> open(level, locked(p, c.range()));
             case "spiritual_weapon" -> spirit(c, "hammer", 12);
@@ -553,9 +544,9 @@ public final class SpellEffects {
                     .min(Comparator.comparingDouble(p::distanceToSqr)).ifPresent(foe -> {
                         Vec3 at = foe.getBoundingBox().getCenter();
                         Fx.bolt(p.level(), p.getEyePosition().add(0, 0.4, 0), at, c.look(), model);
-                        Fx.sound(foe, "hit_" + c.look().id());
+                        Fx.sound(foe, c.look().hitSound());
                         Harm.deal(p, foe, c.damage(), c.spell().type());
-                        if (c.spell().icon().equals("conjure_fey") && !Saves.resists(foe, Ability.WIS, c.dc(), false)) Conditions.apply(foe, Condition.FRIGHTENED, 40, p);
+                        if (c.spell().shortId().equals("conjure_fey") && !Saves.resists(foe, Ability.WIS, c.dc(), false)) Conditions.apply(foe, Condition.FRIGHTENED, 40, p);
                     });
             return true;
         }).follows(left -> Fx.orbit(p, 1.4, left, c.look(), model, 1));
@@ -575,7 +566,7 @@ public final class SpellEffects {
             }
             return came == 0 ? "nothing answers" : came == 1 ? "it follows you" : came + " follow you";
         }
-        EntityType<? extends Mob> type = switch (c.spell().icon()) {
+        EntityType<? extends Mob> type = switch (c.spell().shortId()) {
             case "animate_dead" -> EntityType.SKELETON;
             case "conjure_animals" -> EntityType.WOLF;
             case "giant_insect" -> EntityType.SPIDER;
@@ -591,14 +582,14 @@ public final class SpellEffects {
             spirit(c, "dragon", 16);
             return "a dragon spirit circles you";
         }
-        if (List.of("find_steed", "phantom_steed", "find_familiar").contains(c.spell().icon())) Minions.replace(p, type);
-        int count = c.spell().icon().equals("conjure_animals") ? 2 + c.upcast() : c.spell().icon().equals("animate_dead") ? 1 + c.upcast() : c.spell().icon().equals("create_undead") ? 3 + c.upcast() : 1;
+        if (List.of("find_steed", "phantom_steed", "find_familiar").contains(c.spell().shortId())) Minions.replace(p, type);
+        int count = c.spell().shortId().equals("conjure_animals") ? 2 + c.upcast() : c.spell().shortId().equals("animate_dead") ? 1 + c.upcast() : c.spell().shortId().equals("create_undead") ? 3 + c.upcast() : 1;
         for (int i = 0; i < Math.min(6, count); i++) {
             Mob mob = Minions.summon(p, type, c.duration(), c.slot());
             if (mob == null) continue;
             if (c.spell().concentration()) Concentration.onEnd(p, Minions.releaseLater(mob));
-            if (c.spell().icon().equals("phantom_steed")) mob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.4);
-            if (c.spell().icon().equals("find_familiar")) {
+            if (c.spell().shortId().equals("phantom_steed")) mob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.4);
+            if (c.spell().shortId().equals("find_familiar")) {
                 UUID id = mob.getUUID();
                 Pulses.start(p, null, -1, c.duration(), () -> {
                     Mob cat = Minions.find(p.server, id);
@@ -697,27 +688,27 @@ public final class SpellEffects {
         long now = p.level().getGameTime();
         int total = 0;
         for (SpellDef s : SpellRegistry.all()) {
-            String key = "smite:" + s.icon();
+            String key = "smite:" + s.shortId();
             if (s.shape() != SpellDef.Shape.SMITE || !sheet.hasBuff(key, now)) continue;
             int up = Math.max(0, sheet.buffPower(key) - s.level());
             sheet.endBuff(key);
             Look look = Look.of(s);
             Fx.burst(t.level(), t.getBoundingBox().getCenter(), 1.4, look);
             Fx.sound(t, "smite");
-            if (s.icon().equals("true_strike")) {
+            if (s.shortId().equals("true_strike")) {
                 total += Math.max(0, sheet.getAbilityMod(sheet.build().castingAbility(s.id()))) + Cast.roll(1 + (sheet.getLevel() + 1) / 6, 6);
                 continue;
             }
-            int dice = s.dice() + up * s.upDice() + (s.icon().equals("divine_smite") && t.getMobType() == MobType.UNDEAD ? 1 : 0);
+            int dice = s.dice() + up * s.upDice() + (s.shortId().equals("divine_smite") && t.getMobType() == MobType.UNDEAD ? 1 : 0);
             total += Cast.roll(dice * (crit ? 2 : 1), s.sides());
-            boolean took = s.icon().equals("searing_smite") || s.save() == null || !Saves.resists(t, s.save(), sheet.getSpellSaveDc(s.id()), false);
+            boolean took = s.shortId().equals("searing_smite") || s.save() == null || !Saves.resists(t, s.save(), sheet.getSpellSaveDc(s.id()), false);
             if (took && s.condition() != null) {
-                Conditions.apply(t, s.condition(), s.conditionTicks(), p);
+                Conditions.apply(t, s.condition(), s.conditionTicks(), p, look);
                 if (s.concentration()) Concentration.onEnd(p, () -> Conditions.end(t, s.condition()));
             }
             if (took && s.lingers()) linger(p, s, t, s.dice() + up * s.upDice(), sheet.getSpellSaveDc(s.id()), s.durationTicks());
             if (!took && s.concentration()) Concentration.end(p, sheet);
-            switch (s.icon()) {
+            switch (s.shortId()) {
                 case "searing_smite" -> t.setSecondsOnFire(4);
                 case "ensnaring_strike" -> Fx.rise(t.level(), t.position(), 0.8, Look.NATURE, "vine", 4);
                 case "divine_smite" -> {
@@ -727,7 +718,9 @@ public final class SpellEffects {
                         }
                     }
                 }
-                default -> {}
+                default -> {
+                    if (took) Scripts.fireSpell("spell_hit", new Cast(p, sheet, s, s.level() + up, now, Set.of(), t, null), t, 0);
+                }
             }
         }
         return total;

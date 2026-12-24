@@ -1,9 +1,13 @@
 package com.dfwm.ttrpg.client;
 
 import com.dfwm.ttrpg.client.Actives.Active;
+import com.dfwm.ttrpg.config.Mine;
 import com.dfwm.ttrpg.config.Turns;
 import com.dfwm.ttrpg.spell.Materials;
+import com.dfwm.ttrpg.spell.SpellDef;
 import com.dfwm.ttrpg.spell.SpellRegistry;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.dfwm.ttrpg.systems.Cooldowns;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -12,14 +16,29 @@ import net.minecraft.util.FormattedCharSequence;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
-/** Chooses which spell or feature is active. Hold the key, point and let go; or tap the key and click. Never uses anything.
- * A group opens a wheel of its own: push past its edge, let go on it, or click it. */
+/** Chooses which spell or feature is active. Hold the key, point and let go; or tap the key and click.
+ * A group opens a wheel of its own: push past its edge, let go on it, or click it.
+ * Below is the quick bar. With the wheel's key held, a number uses what is there. After a tap, a number puts what is pointed at there. */
 public final class WheelScreen extends Screen {
     private static final int DEAD_ZONE = 14;
     private static final int MAX_PER_PAGE = 18;
     private static final long TAP_MS = 250;
+    // The world shows through, so text is light and has a shadow
+    private static final int LIGHT = ModUiPalette.PAPER;
+    private static final int LIGHT_MUTED = ModUiPalette.HOVER;
+    private static final int LIGHT_BAD = 0xFFFF9C94;
+    private static final int SHADE = 0x90212129;
+    private static final int STRIP_SHADE = 0xC0212129; // hearts are behind it
+    private static final int BAR_SHADE = 0xF0212129;
+    private static final int PLACE_WIDTH = 29;
+    private static final int PLACE_HEIGHT = 18;
+    /** What the text below the wheel needs: one line of explanation and one of keys. */
+    private static final int STRIP_HEIGHT = 25;
+    private static final int TABS_HEIGHT = 19;
 
     /** @param level the spell level, or -1 */
     private record Page(int level, List<Active> slices) {}
@@ -34,12 +53,18 @@ public final class WheelScreen extends Screen {
     private final List<Page> pages = new ArrayList<>();
     private final String activeId;
     private final int accent;
+    /** The accent for use on the dark wheel. */
+    private final int bright;
     private final long openedAt = System.currentTimeMillis();
     private boolean held = true; // until the opening key press is let go
     private int page;
     /** The slot level being chosen, and for which spell. */
     private int slot = Actives.slot();
     private String slotFor;
+    /** What the character can use from each place of the quick bar, or null. */
+    private final Active[] bar = new Active[Actives.BAR];
+    /** Why the last number did nothing, or empty. */
+    private String note = "";
     private List<List<int[]>> wedges = List.of();
     private int wedgeRadius;
 
@@ -49,10 +74,16 @@ public final class WheelScreen extends Screen {
         this.spells = spells;
         var sheet = ClientSheetState.getSheet();
         this.accent = ModUiPalette.accent(sheet.getCharacterClass());
+        this.bright = ModUiPalette.lighter(accent);
         this.all = spells ? Actives.spells(sheet) : Actives.grouped(sheet);
         this.activeId = (spells ? Actives.spell(sheet) : Actives.feature(sheet)).id();
         this.slotFor = activeId;
         show(null);
+        fillBar();
+    }
+
+    private void fillBar() {
+        for (int i = 0; i < bar.length; i++) bar[i] = Actives.find(ClientSheetState.getSheet(), Actives.favourite(i));
     }
 
     /** The slot level this spell would become active with, or 0 when there is no choice. */
@@ -112,15 +143,29 @@ public final class WheelScreen extends Screen {
     }
 
     private int tabsY() {
-        return Math.max(2, centerY() - outer() - 19);
+        return Math.max(2, centerY() - outer() - TABS_HEIGHT);
     }
 
     private int centerY() {
-        return height / 2 - 4;
+        return Math.min(height / 2 - 4, barY() - STRIP_HEIGHT - outer());
     }
 
     private int outer() {
-        return Art.WHEELS[height / 2 - 30 >= Art.WHEELS[0] ? 0 : 1];
+        return Art.WHEELS[Mine.WHEEL_SIZE.get() == Mine.WheelSize.LARGE && barY() - STRIP_HEIGHT - 2 * Art.WHEELS[0] - TABS_HEIGHT >= 2 ? 0 : 1];
+    }
+
+    private int barX() {
+        return (width - (PLACE_WIDTH + 1) * bar.length + 1) / 2;
+    }
+
+    private int barY() {
+        return Mine.QUICK_BAR.get() ? height - PLACE_HEIGHT : height;
+    }
+
+    /** The place of the quick bar that is there, or -1. */
+    private int placeAt(double mx, double my) {
+        int i = Math.floorDiv((int) mx - barX(), PLACE_WIDTH + 1);
+        return Mine.QUICK_BAR.get() && my >= barY() && i >= 0 && i < bar.length ? i : -1;
     }
 
     private int inner() {
@@ -128,6 +173,7 @@ public final class WheelScreen extends Screen {
     }
 
     private Active sliceAt(double mx, double my) {
+        if (placeAt(mx, my) >= 0) return null;
         List<Active> slices = slices();
         double dx = mx - width / 2.0;
         double dy = my - centerY();
@@ -138,6 +184,11 @@ public final class WheelScreen extends Screen {
     private static int sliceOf(double dx, double dy, int count) {
         double turn = Math.atan2(dx, -dy) / (Math.PI * 2); // 0 is up, clockwise
         return Math.floorMod((int) Math.floor(turn * count + 0.5), count);
+    }
+
+    /** Shows the spells of this level. For automated checks. */
+    public void turnTo(int level) {
+        for (int i = pages.size() - 1; i >= 0; i--) if (pages.get(i).level == level) page = i;
     }
 
     /** The name of the open group, or empty. For automated checks. */
@@ -189,9 +240,42 @@ public final class WheelScreen extends Screen {
         ClientInput.announce(slice, spells, spells ? Actives.slot() : 0);
     }
 
+    /** A number was pressed, or a place of the bar was clicked. */
+    private void number(int place, Active pointedAt) {
+        if (held || pointedAt == null) useFavourite(place);
+        else if (pointedAt.isGroup()) note = "Open " + pointedAt.name() + " first and point at one of its features";
+        else {
+            int level = slotOf(pointedAt);
+            Actives.setFavourite(place, new Actives.Favourite(spells, pointedAt.id(), level > pointedAt.level() ? level : 0));
+            fillBar();
+            note = pointedAt.name() + " is on " + (place + 1) + ". Hold " + key.getTranslatedKeyMessage().getString() + " and press " + (place + 1) + " to use it";
+        }
+    }
+
+    private void useFavourite(int place) {
+        Active a = bar[place];
+        if (a == null) {
+            note = Actives.favourite(place) == null ? "Nothing on " + (place + 1) + " yet" : "This character can't use what is on " + (place + 1) + " right now";
+            return;
+        }
+        int level = Actives.favourite(place).slot();
+        onClose();
+        if (!a.ready()) ClientInput.hint(minecraft, a.whyNot());
+        else if (level > 0 && !a.slots().contains(level)) ClientInput.hint(minecraft, "No level " + level + " slot left for " + a.name() + ".");
+        else a.use().accept(level);
+    }
+
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         int tab = tabAt(mx, my);
+        int place = placeAt(mx, my);
+        if (place >= 0) {
+            if (button == 1) {
+                Actives.setFavourite(place, null);
+                fillBar();
+            } else useFavourite(place);
+            return true;
+        }
         Active slice = sliceAt(mx, my);
         if (tab >= 0) page = tab;
         else if (open != null && (slice == null || button == 1)) show(null);
@@ -202,11 +286,12 @@ public final class WheelScreen extends Screen {
     /** With the key held, pushing outwards over a group opens it, and the pointer starts from the middle again. */
     @Override
     public void mouseMoved(double mx, double my) {
+        note = "";
         boolean was = inside;
         inside = Math.hypot(mx - width / 2.0, my - centerY()) < outer();
         if (!held || !was || inside) return;
         Active slice = sliceAt(mx, my);
-        if (!slice.isGroup()) return;
+        if (slice == null || !slice.isGroup()) return;
         show(slice);
         var window = minecraft.getWindow();
         GLFW.glfwSetCursorPos(window.getWindow(), window.getScreenWidth() / 2.0, (double) centerY() * window.getScreenHeight() / height);
@@ -218,9 +303,10 @@ public final class WheelScreen extends Screen {
             if (!held) onClose();
             return true;
         }
-        if (code >= GLFW.GLFW_KEY_0 && code <= GLFW.GLFW_KEY_9) {
-            int wanted = code - GLFW.GLFW_KEY_0;
-            for (int i = pages.size() - 1; i >= 0; i--) if (spells ? pages.get(i).level == wanted : i == wanted - 1) page = i;
+        // The keys of the hotbar, so they also fit keyboards and players that have other ones
+        for (int i = 0; i < bar.length && Mine.QUICK_BAR.get(); i++) {
+            if (!minecraft.options.keyHotbarSlots[i].matches(code, scan)) continue;
+            number(i, sliceAt(mouseX(), mouseY()));
             return true;
         }
         return super.keyPressed(code, scan, mods);
@@ -230,7 +316,7 @@ public final class WheelScreen extends Screen {
     public boolean keyReleased(int code, int scan, int mods) {
         if (!key.matches(code, scan) || !held) return super.keyReleased(code, scan, mods);
         held = false;
-        if (System.currentTimeMillis() - openedAt > TAP_MS) choose(sliceAt(mouseX(), mouseY()), false);
+        if (Mine.RELEASE_CHOOSES.get() && System.currentTimeMillis() - openedAt > TAP_MS) choose(sliceAt(mouseX(), mouseY()), false);
         return true;
     }
 
@@ -238,7 +324,7 @@ public final class WheelScreen extends Screen {
     public boolean mouseReleased(double mx, double my, int button) {
         if (!key.matchesMouse(button) || !held) return super.mouseReleased(mx, my, button);
         held = false;
-        if (System.currentTimeMillis() - openedAt > TAP_MS) choose(sliceAt(mx, my), false);
+        if (Mine.RELEASE_CHOOSES.get() && System.currentTimeMillis() - openedAt > TAP_MS) choose(sliceAt(mx, my), false);
         return true;
     }
 
@@ -284,11 +370,10 @@ public final class WheelScreen extends Screen {
         int outer = outer();
         List<Active> slices = slices();
         Active hovered = sliceAt(mouseX, mouseY);
-        g.fill(0, 0, width, height, 0x50000000);
         Art.wheel(g, cx, cy, outer);
         for (int i = 0; i < slices.size(); i++) {
             // A tinted slice shows what is active and what is pointed at
-            int light = slices.get(i) == hovered ? 0x58 : slices.get(i).holds(activeId) ? 0x2C : 0;
+            int light = slices.get(i) == hovered ? 0x70 : slices.get(i).holds(activeId) ? 0x38 : 0;
             if (light > 0 && slices.size() > 1) wedge(g, i, slices.size(), light);
         }
         int size = iconSize(slices.size());
@@ -301,11 +386,12 @@ public final class WheelScreen extends Screen {
                 Art.piece(g, Art.Piece.MIND, at[0] + size / 2 - 4, at[1] + size / 2 - 4, 7, 7, accent);
             }
             g.setColor(1, 1, 1, 1);
-            if (slices.get(i).isGroup()) for (int dot = -1; dot <= 1; dot++) g.fill(at[0] + dot * 4 - 1, at[1] + size / 2 + 2, at[0] + dot * 4 + 1, at[1] + size / 2 + 4, 0xFF000000 | accent);
+            if (slices.get(i).isGroup()) for (int dot = -1; dot <= 1; dot++) g.fill(at[0] + dot * 4 - 1, at[1] + size / 2 + 2, at[0] + dot * 4 + 1, at[1] + size / 2 + 4, bright);
         }
 
         // Centre: the one pointed at, the way back, or the active one
-        Active told = hovered != null ? hovered : open;
+        int place = placeAt(mouseX, mouseY);
+        Active told = hovered != null ? hovered : place >= 0 && bar[place] != null ? bar[place] : open;
         for (Active a : all) {
             if (told == null && a.id().equals(activeId)) told = a;
             for (Active m : a.inside()) if (told == null && m.id().equals(activeId)) told = m;
@@ -315,29 +401,42 @@ public final class WheelScreen extends Screen {
         String cost = raised > 0 ? "Level " + raised + " slot" : told.cost();
         int left = raised > 0 ? ClientSheetState.getSheet().getCurrentSpellSlots()[raised - 1] : told.left();
         int most = raised > 0 ? ClientSheetState.getSheet().getMaxSpellSlots()[raised - 1] : told.most();
+        String soon = Actives.soon(ClientSheetState.getSheet(), raised > 0 ? Cooldowns.slot(raised) : told.back(), left == 0);
+        if (!soon.isEmpty() && (cost.isEmpty() || cost.equals("No slot left"))) cost = soon;
         boolean both = most > 0 && !cost.isEmpty();
         int y = cy - lines.size() * 5 - (both ? 14 : 9);
-        centered(g, told == open ? "Click: back" : told.isGroup() ? "Open" : told.id().equals(activeId) ? "Active" : "Choose", cx, y, ModUiPalette.TEXT_MUTED);
+        centered(g, told == open ? "Click: back" : told.isGroup() ? "Open" : place >= 0 && told == bar[place] ? "Quick bar" : told.id().equals(activeId) ? "Active" : "Choose", cx, y, LIGHT_MUTED);
         y += 11;
         for (FormattedCharSequence line : lines) {
-            g.drawString(font, line, cx - font.width(line) / 2, y, ModUiPalette.TEXT, false);
+            g.drawString(font, line, cx - font.width(line) / 2, y, LIGHT, true);
             y += 10;
         }
         if (most > 0) {
-            Uses.centered(g, font, left, most, spells, accent, cx, y + 2);
+            Uses.centered(g, font, left, most, spells, bright, cx, y + 2);
             y += 12;
         }
-        centered(g, ModUiPalette.fit(font, cost, inner * 2 - 12), cx, y + 1, told.ready() ? ModUiPalette.TEXT : ModUiPalette.BAD);
+        centered(g, ModUiPalette.fit(font, cost, inner * 2 - 12), cx, y + 1, told.ready() ? LIGHT : LIGHT_BAD);
 
         List<String> keys = new ArrayList<>();
-        String ends = spells ? Actives.endsOnCast(ClientSheetState.getSheet(), SpellRegistry.get(told.id())) : null;
-        String needs = spells && SpellRegistry.get(told.id()) != null ? Materials.missing(minecraft.player, ClientSheetState.getSheet(), SpellRegistry.get(told.id())) : null;
+        boolean spell = SpellRegistry.get(told.id()) != null;
+        String ends = spell ? Actives.endsOnCast(ClientSheetState.getSheet(), SpellRegistry.get(told.id())) : null;
+        String needs = spell ? Materials.missing(minecraft.player, ClientSheetState.getSheet(), SpellRegistry.get(told.id())) : null;
         if (needs != null) keys.add(needs);
         if (ends != null) keys.add("Casting it ends " + ends);
-        if (hovered != null && hovered.slots().size() > 1) keys.add("Scroll: stronger slot   Right click: strongest");
-        else if (pages.size() > 1) keys.add(spells ? "Scroll or 0 to 9: spell level" : "Scroll: more");
-        if (open != null && told != open && height - cy - outer >= 45) keys.add("Right click: back");
-        strip(g, Turns.words(told.description()), String.join("   ", keys), cy + outer + 4);
+        boolean stronger = hovered != null && hovered.slots().size() > 1;
+        if (!note.isEmpty()) {
+            keys.clear();
+            keys.add(note);
+        } else if (place >= 0 && bar[place] != null) keys.add("Click: use   Right click: take off");
+        else if (!held && hovered != null && !hovered.isGroup() && Mine.QUICK_BAR.get()) keys.add("1 to 9: put on the quick bar" + (stronger ? "   Scroll: stronger slot" : ""));
+        else if (stronger) keys.add("Scroll: stronger slot   Right click: strongest");
+        else if (held && Mine.QUICK_BAR.get() && Arrays.stream(bar).allMatch(Objects::isNull)) keys.add("Tap " + key.getTranslatedKeyMessage().getString() + " to fill the quick bar");
+        else if (pages.size() > 1) keys.add(spells ? "Scroll: spell level" : "Scroll: more");
+        if (note.isEmpty() && open != null && told != open && height >= 300) keys.add("Right click: back");
+        SpellDef def = SpellRegistry.get(told.id());
+        int with = place >= 0 && told == bar[place] ? Math.max(Actives.favourite(place).slot(), told.slots().isEmpty() ? 0 : told.slots().get(0)) : slotOf(told);
+        strip(g, Turns.words(def == null ? told.description() : def.description(with, ClientSheetState.getSheet().getLevel())), String.join("   ", keys), cy + outer + 1);
+        if (Mine.QUICK_BAR.get()) bar(g, place);
         tabs(g, tabAt(mouseX, mouseY));
     }
 
@@ -349,7 +448,7 @@ public final class WheelScreen extends Screen {
     }
 
     private void centered(GuiGraphics g, String text, int cx, int y, int color) {
-        g.drawString(font, text, cx - font.width(text) / 2, y, color, false);
+        g.drawString(font, text, cx - font.width(text) / 2, y, color, true);
     }
 
     private void tabs(GuiGraphics g, int over) {
@@ -358,22 +457,45 @@ public final class WheelScreen extends Screen {
         for (int i = 0; i < pages.size(); i++) {
             int w = tabWidth(i);
             boolean now = i == page;
-            Art.piece(g, now ? Art.Piece.MAIN : i == over ? Art.Piece.BUTTON_HOVER : Art.Piece.BUTTON, x, tabsY(), w, 15, now ? accent : Art.WHITE);
-            g.drawString(font, label(i), x + (w - font.width(label(i)) + 1) / 2, tabsY() + 4, now ? ModUiPalette.PAPER : ModUiPalette.TEXT, false);
+            if (now) Art.piece(g, Art.Piece.MAIN, x, tabsY(), w, 15, accent);
+            else g.fill(x, tabsY(), x + w, tabsY() + 15, i == over ? SHADE | 0xFF000000 : SHADE);
+            g.drawString(font, label(i), x + (w - font.width(label(i)) + 1) / 2, tabsY() + 4, LIGHT, !now);
             x += w + 2;
+        }
+    }
+
+    private void bar(GuiGraphics g, int over) {
+        for (int i = 0; i < bar.length; i++) {
+            int x = barX() + i * (PLACE_WIDTH + 1);
+            int y = barY();
+            g.fill(x, y, x + PLACE_WIDTH, y + PLACE_HEIGHT, i == over ? BAR_SHADE | 0xFF000000 : BAR_SHADE);
+            g.drawString(font, String.valueOf(i + 1), x + 3, y + 5, bar[i] == null ? LIGHT_MUTED : LIGHT, true);
+            if (bar[i] == null) continue;
+            int level = Actives.favourite(i).slot();
+            boolean ready = bar[i].ready() && (level == 0 || bar[i].slots().contains(level));
+            if (!ready) g.setColor(1, 1, 1, 0.3f);
+            RenderSystem.enableBlend();
+            Art.icon(g, bar[i].icon(), x + 11, y + 1, 16);
+            g.setColor(1, 1, 1, 1);
+            if (level == 0) continue;
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 200); // over the icon
+            g.drawString(font, String.valueOf(level), x + 22, y + 9, LIGHT, true);
+            g.pose().popPose();
         }
     }
 
     private void strip(GuiGraphics g, String text, String keys, int y) {
         int room = Math.min(330, width - 20);
-        List<FormattedCharSequence> lines = new ArrayList<>(font.split(Component.literal(text), room));
-        int fits = Math.max(1, (height - y - 4) / 10 - (keys.isEmpty() ? 0 : 1));
+        List<FormattedCharSequence> lines = new ArrayList<>(Mine.WHEEL_TEXT.get() ? font.split(Component.literal(text), room) : List.of());
+        if (lines.isEmpty() && keys.isEmpty()) return;
+        int fits = Math.max(1, (barY() - y - 4) / 10 - (keys.isEmpty() ? 0 : 1));
         if (lines.size() > fits) lines = new ArrayList<>(lines.subList(0, fits));
         int own = lines.size();
         if (!keys.isEmpty()) lines.add(font.split(Component.literal(keys), room).get(0));
         int w = lines.stream().mapToInt(font::width).max().orElse(0);
-        Art.piece(g, Art.Piece.BUTTON_OFF, width / 2 - w / 2 - 6, y, w + 12, 4 + lines.size() * 10, Art.WHITE);
-        for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), (width - font.width(lines.get(i))) / 2, y + 3 + i * 10, i < own ? ModUiPalette.TEXT : ModUiPalette.TEXT_MUTED, false);
+        g.fill(width / 2 - w / 2 - 6, y, width / 2 + (w + 1) / 2 + 6, y + 4 + lines.size() * 10, STRIP_SHADE);
+        for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), (width - font.width(lines.get(i))) / 2, y + 3 + i * 10, i < own ? LIGHT : LIGHT_MUTED, true);
     }
 
     /** Tints one slice pixel by pixel, so its edge has the same steps as the rest of the art. */
@@ -384,7 +506,7 @@ public final class WheelScreen extends Screen {
         }
         int cx = width / 2;
         int cy = centerY();
-        for (int[] run : wedges.get(index)) g.fill(cx + run[0], cy + run[2], cx + run[1], cy + run[2] + 1, alpha << 24 | accent & 0xFFFFFF);
+        for (int[] run : wedges.get(index)) g.fill(cx + run[0], cy + run[2], cx + run[1], cy + run[2] + 1, alpha << 24 | bright & 0xFFFFFF);
     }
 
     /** For every slice its pixel rows as {from x, to x, y}, measured from the middle. */

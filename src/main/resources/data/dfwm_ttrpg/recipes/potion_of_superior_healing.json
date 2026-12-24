@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "dfwm_ttrpg:potion_of_greater_healing"
+    },
+    {
+      "item": "dfwm_ttrpg:potion_of_greater_healing"
+    },
+    {
+      "item": "dfwm_ttrpg:diamond_dust"
+    },
+    {
+      "item": "minecraft:glowstone_dust"
+    }
+  ],
+  "result": {
+    "item": "dfwm_ttrpg:potion_of_superior_healing",
+    "count": 1
+  }
+}

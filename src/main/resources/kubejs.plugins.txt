@@ -1,0 +1,1 @@
+com.dfwm.ttrpg.script.KubePlugin

@@ -11,7 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 
 
-/** Everything on the feature wheel: who has it, from which level, and what it costs. What it does is in PowerEngine. */
+/** Everything on the feature wheel: who has it, from which level, and what it costs. PowerEngine uses it. */
 public final class Power {
     /** In the order they appear on the wheel. Addon powers come after ours. */
     private static final Map<String, Power> BUILT_IN = new LinkedHashMap<>();
@@ -109,6 +109,8 @@ public final class Power {
     public final int cost;
     public final String displayName;
     public final String description;
+    /** What an addon's power turns on and off, or null. */
+    private final String switchOf;
     /** What an addon's power does, or null for ours. */
     public final Act act;
 
@@ -125,6 +127,11 @@ public final class Power {
     }
 
     public Power(String name, String icon, String feature, int level, Pool pool, int cost, String displayName, String description, String group, Act act) {
+        this(name, icon, feature, level, pool, cost, displayName, description, group, null, act);
+    }
+
+    Power(String name, String icon, String feature, int level, Pool pool, int cost, String displayName, String description, String group, String switchOf, Act act) {
+        this.switchOf = switchOf;
         this.name = name;
         this.icon = icon;
         this.group = group;
@@ -140,7 +147,7 @@ public final class Power {
     static {
         BUILT_IN.put("WILD_COMPANION", new Power("WILD_COMPANION", "find_familiar", "wild_shape", 2, Pool.WILD_SHAPE, 1, "Wild Companion", "Call a spirit cat, as with Find Familiar, for one use of Wild Shape.", "", null));
         BUILT_IN.put("GIFT_SWITCH", new Power("GIFT_SWITCH", "goliath", null, 1, null, 0, "Giant's Gift", "Keep the gift of your giant ancestor for later, or let it work by itself again.", "", null));
-        BUILT_IN.put("DARKVISION", new Power("DARKVISION", "darkvision", null, 1, null, 0, "Darkvision", "See in the dark, or let the night be dark again.", "", null));
+        BUILT_IN.put("DARKVISION", new Power("DARKVISION", "darkvision", null, 1, null, 0, "Darkvision", "See in the dark, in black and white. Use it again to stop.", "", null));
         BUILT_IN.put("TRICK_SWITCH", new Power("TRICK_SWITCH", "cunning_strike", "cunning_strike", 5, null, 0, "Cunning Strike", "Stop paying for tricks with Sneak Attack dice, or start again.", "", null));
     }
 
@@ -198,7 +205,7 @@ public final class Power {
             case "GIFT_SWITCH" -> "giant_gift";
             case "TRICK_SWITCH" -> "cunning_strike";
             case "DARKVISION" -> "darkvision";
-            default -> null;
+            default -> switchOf;
         };
     }
 

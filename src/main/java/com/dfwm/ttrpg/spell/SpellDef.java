@@ -8,12 +8,14 @@ import com.dfwm.ttrpg.rules.Ability;
 import com.dfwm.ttrpg.rules.Amount;
 import com.dfwm.ttrpg.rules.Condition;
 import com.dfwm.ttrpg.rules.DamageType;
+import com.dfwm.ttrpg.rules.Rules5e;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
 
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -54,6 +56,26 @@ public final class SpellDef implements Cloneable {
         SUMMON
     }
 
+    /** What a spell does differently from others of its shape. */
+    public enum Trait {
+        /** A bolt that is a straight beam. */
+        RAY,
+        /** A bolt that simply happens to its target. Nothing flies there. */
+        APPEARS,
+        /** A burst that ends in a real explosion. */
+        EXPLODES,
+        /** The caster picks the creatures in the area, so villagers, golems and pets are left out. */
+        SPARES_BYSTANDERS,
+        /** A zone that casting the spell again moves to where you look, while you concentrate. */
+        MOVABLE,
+        /** Casting it again while you concentrate on it only ends it. */
+        ENDS_ON_RECAST,
+        /** A zone that slows whoever is in it. */
+        SLOWS,
+        /** A zone that waits for the first enemy to step on it and then acts once. */
+        TRAP
+    }
+
     /** Creatures a spell from a file calls. */
     public record Summon(ResourceLocation entity, int count, int perSlot) {}
 
@@ -81,6 +103,8 @@ public final class SpellDef implements Cloneable {
     private List<Materials.Cost> materials;
     private boolean again;
     private boolean lingers;
+    private Set<Trait> traits = Set.of();
+    private String model = "";
     private int ticks;
     private double range;
     private double radius;
@@ -167,6 +191,16 @@ public final class SpellDef implements Cloneable {
         if (o.has("needs_target")) s.flies = !GsonHelper.getAsBoolean(o, "needs_target");
         s.again = GsonHelper.getAsBoolean(o, "repeatable", s.again);
         s.lingers = GsonHelper.getAsBoolean(o, "lingering", s.lingers);
+        s.model = GsonHelper.getAsString(o, "model", s.model);
+        if (!ResourceLocation.isValidPath(s.model)) throw new JsonParseException("\"model\" must be the name of a model, such as fireball");
+        if (o.has("traits")) {
+            Set<Trait> traits = EnumSet.noneOf(Trait.class);
+            for (String t : Json.strings(o, "traits")) traits.add(Json.oneOf(Trait.class, t, "traits"));
+            if (traits.contains(Trait.MOVABLE) && !(s.shape == Shape.ZONE && s.concentration)) throw new JsonParseException("The trait movable needs the shape zone and concentration");
+            if (traits.contains(Trait.ENDS_ON_RECAST) && !s.concentration) throw new JsonParseException("The trait ends_on_recast needs concentration");
+            if (traits.contains(Trait.TRAP) && s.shape != Shape.ZONE) throw new JsonParseException("The trait trap needs the shape zone");
+            s.traits = traits;
+        }
         if (o.has("potions")) s.potions = Perks.potions(o);
         if (o.has("temporary_hit_points")) s.temporary = Amount.parse(o.get("temporary_hit_points").getAsString());
         if (o.has("summon")) {
@@ -263,6 +297,17 @@ public final class SpellDef implements Cloneable {
         return this;
     }
 
+    SpellDef is(Trait... all) {
+        traits = Set.of(all);
+        return this;
+    }
+
+    /** @param name a model in models/fx */
+    SpellDef model(String name) {
+        model = name;
+        return this;
+    }
+
     // --- Reading ---
 
     public String id() {
@@ -270,13 +315,13 @@ public final class SpellDef implements Cloneable {
     }
 
     /** The id, short for our own spells. What our code does for single spells goes by this. */
-    public String icon() {
+    public String shortId() {
         return Json.shortId(id);
     }
 
     /** The name of its picture. */
     public String picture() {
-        return picture != null ? picture : icon();
+        return picture != null ? picture : shortId();
     }
 
     /** Colours and sound asked for by a file, or null. */
@@ -319,7 +364,7 @@ public final class SpellDef implements Cloneable {
 
     /** Whether a higher slot changes anything. */
     public boolean isStrongerWithSlot() {
-        return !isCantrip() && (upDice > 0 || shape == Shape.SUMMON || STRONGER.contains(icon()) || !action.isEmpty());
+        return !isCantrip() && (upDice > 0 || shape == Shape.SUMMON || STRONGER.contains(shortId()) || !action.isEmpty());
     }
 
     public boolean isCantrip() {
@@ -336,6 +381,26 @@ public final class SpellDef implements Cloneable {
 
     public String description() {
         return description;
+    }
+
+    /** The description with the dice this slot, or for a cantrip this character level, really rolls. */
+    public String description(int slot, int characterLevel) {
+        int up = isCantrip() ? 0 : Math.max(0, slot - level);
+        int more = isCantrip() ? dice * (Rules5e.cantripDiceCount(characterLevel) - 1) : up * upDice;
+        if (more == 0) return description;
+        if (sides == 1) return description.replace(String.valueOf(dice + flat), String.valueOf(dice + flat + more));
+        if (shortId().equals("magic_missile")) return description.replace("Three", String.valueOf(3 + up)).replace("3d4 + 3", 3 + up + "d4 + " + (3 + up));
+        String own = dice + "d" + sides;
+        if (description.contains(own)) return description.replaceFirst(own, dice + more + "d" + sides);
+        // Two kinds of dice are rolled as one: the last kind in the text grows
+        Matcher m = DICE.matcher(description);
+        int start = -1, end = -1, count = 0;
+        while (m.find()) {
+            start = m.start(1);
+            end = m.end(1);
+            count = Integer.parseInt(m.group(1));
+        }
+        return start < 0 ? description : description.substring(0, start) + (count + more) + description.substring(end);
     }
 
     public boolean concentration() {
@@ -359,6 +424,15 @@ public final class SpellDef implements Cloneable {
         return lingers;
     }
 
+    public boolean has(Trait trait) {
+        return traits.contains(trait);
+    }
+
+    /** The model in models/fx that is shown with it, or empty. */
+    public String model() {
+        return model;
+    }
+
     /** Whether a focus or component pouch has to be at hand. */
     public boolean needsFocus() {
         return focus != null ? focus : id.startsWith("dfwm_ttrpg:") && Materials.usualFocus(id.substring(11));
@@ -372,12 +446,12 @@ public final class SpellDef implements Cloneable {
     /** Whether it can be shot at nothing. Otherwise it needs a creature to work on. */
     public boolean flies() {
         if (flies != null) return flies;
-        return shape == Shape.BOLT && !concentration && range > 5 && (dealsDamage() && save == null && level < 9 && !icon().equals("magic_missile") || icon().equals("disintegrate"));
+        return shape == Shape.BOLT && !concentration && range > 5 && (dealsDamage() && save == null && level < 9 && !shortId().equals("magic_missile") || shortId().equals("disintegrate"));
     }
 
     /** The buff that remembers which slot paid for a repeatable spell. */
     public String againKey() {
-        return "again:" + icon();
+        return "again:" + shortId();
     }
 
     public int durationTicks() {
